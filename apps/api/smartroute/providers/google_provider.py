@@ -8,6 +8,7 @@ import google.generativeai as genai
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
 
@@ -22,9 +23,10 @@ class GoogleProvider(LLMProvider):
     name = "GOOGLE"
 
     def __init__(self) -> None:
-        self._configured = bool(settings.GOOGLE_GENERATIVE_AI_API_KEY)
+        key = settings.GOOGLE_GENERATIVE_AI_API_KEY
+        self._configured = is_real_secret(key)
         if self._configured:
-            genai.configure(api_key=settings.GOOGLE_GENERATIVE_AI_API_KEY)
+            genai.configure(api_key=key)
 
     @property
     def is_configured(self) -> bool:

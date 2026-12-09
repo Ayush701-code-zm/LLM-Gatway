@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import random
-import secrets
+import uuid
 
 
 def generate_request_id() -> str:
-    return secrets.token_hex(16)
+    return str(uuid.uuid4())
 
 
 async def sleep(ms: float) -> None:

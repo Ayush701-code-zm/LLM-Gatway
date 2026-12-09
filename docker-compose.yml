@@ -97,6 +97,71 @@ services:
       start_period: 30s
 
   # ─────────────────────────────────────────────────────────
+  # Celery worker (async jobs: analytics, webhooks, alerts)
+  # ─────────────────────────────────────────────────────────
+  worker:
+    profiles: ['full']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: release
+    <<: *common
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://smartroute:${POSTGRES_PASSWORD:-smartroute_dev_password}@postgres:5432/smartroute?schema=public
+      DIRECT_URL: postgresql://smartroute:${POSTGRES_PASSWORD:-smartroute_dev_password}@postgres:5432/smartroute?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+    command:
+      [
+        'celery',
+        '-A',
+        'smartroute.workers.celery_app.celery_app',
+        'worker',
+        '--loglevel=info',
+        '--concurrency=2',
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────────────────────
+  # Celery beat (scheduled jobs: anomalies, health, budgets)
+  # ─────────────────────────────────────────────────────────
+  beat:
+    profiles: ['full']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: release
+    <<: *common
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://smartroute:${POSTGRES_PASSWORD:-smartroute_dev_password}@postgres:5432/smartroute?schema=public
+      DIRECT_URL: postgresql://smartroute:${POSTGRES_PASSWORD:-smartroute_dev_password}@postgres:5432/smartroute?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+    command:
+      [
+        'celery',
+        '-A',
+        'smartroute.workers.celery_app.celery_app',
+        'beat',
+        '--loglevel=info',
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────────────────────
   # Web (Next.js Frontend)
   # ─────────────────────────────────────────────────────────
   web:

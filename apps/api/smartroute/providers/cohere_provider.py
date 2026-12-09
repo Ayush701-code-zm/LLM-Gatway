@@ -9,6 +9,7 @@ import httpx
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
 
@@ -26,7 +27,7 @@ class CohereProvider(LLMProvider):
     base_url = "https://api.cohere.com/v2"
 
     def __init__(self) -> None:
-        self._api_key = settings.COHERE_API_KEY
+        self._api_key = settings.COHERE_API_KEY if is_real_secret(settings.COHERE_API_KEY) else None
 
     @property
     def is_configured(self) -> bool:

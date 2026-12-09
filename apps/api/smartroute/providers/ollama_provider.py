@@ -101,7 +101,30 @@ class OllamaProvider(LLMProvider):
         )
 
     async def generate_embedding(self, text: str, model: str) -> list[float]:
-        raise RuntimeError("Use OpenAI for embedding generation.")
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            # Prefer legacy /api/embeddings (prompt); fall back to /api/embed (input).
+            res = await client.post(
+                f"{self.base_url}/api/embeddings",
+                json={"model": model, "prompt": text},
+            )
+            if res.status_code >= 400:
+                res = await client.post(
+                    f"{self.base_url}/api/embed",
+                    json={"model": model, "input": text},
+                )
+
+        if res.status_code >= 400:
+            raise RuntimeError(f"Ollama embedding error {res.status_code}: {res.text}")
+
+        data = res.json()
+        embedding = data.get("embedding")
+        if embedding is None:
+            embeddings = data.get("embeddings")
+            if isinstance(embeddings, list) and embeddings:
+                embedding = embeddings[0]
+        if not embedding:
+            raise RuntimeError("Ollama returned no embedding")
+        return list(embedding)
 
     def calculate_cost(self, input_tokens: int, output_tokens: int, model: str) -> float:
         return 0.0

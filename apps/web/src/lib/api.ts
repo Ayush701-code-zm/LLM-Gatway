@@ -3,7 +3,7 @@
  * Handles auth token injection, refresh, and all API calls.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const BASE = `${API_URL}/api/v1`;
 
 export const GOOGLE_OAUTH_URL = `${BASE}/auth/oauth/google`;
@@ -1121,4 +1121,153 @@ export const adminApi = {
 
 export const infraHealthApi = {
   health: (token: string) => apiFetch<InfraHealthCheck[]>('/system/health', { token }),
+};
+
+// ── OpenAI-compatible Chat Completions (/v1) ─────────────────
+
+export interface OpenAIChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface OpenAIChatCompletion {
+  id: string;
+  object: string;
+  created: number;
+  model: string;
+  choices: Array<{
+    index: number;
+    message: { role: string; content: string };
+    finish_reason: string | null;
+  }>;
+  usage: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+}
+
+export interface OpenAICompatMeta {
+  requestId: string | null;
+  provider: string | null;
+  model: string | null;
+  cacheHit: boolean | null;
+  costActualUsd: string | null;
+  costSavingsUsd: string | null;
+  routingStrategy: string | null;
+  complexityLevel: string | null;
+}
+
+function readCompatMeta(res: Response): OpenAICompatMeta {
+  return {
+    requestId: res.headers.get('X-Request-ID'),
+    provider: res.headers.get('X-Provider'),
+    model: res.headers.get('X-Model'),
+    cacheHit: res.headers.has('X-Cache-Hit') ? res.headers.get('X-Cache-Hit') === 'true' : null,
+    costActualUsd: res.headers.get('X-Cost-Actual-USD'),
+    costSavingsUsd: res.headers.get('X-Cost-Savings-USD'),
+    routingStrategy: res.headers.get('X-Routing-Strategy'),
+    complexityLevel: res.headers.get('X-Complexity-Level'),
+  };
+}
+
+export const openaiCompatApi = {
+  async chatCompletions(
+    apiKey: string,
+    body: {
+      model?: string;
+      messages: OpenAIChatMessage[];
+      stream?: false;
+      max_tokens?: number;
+      temperature?: number;
+    },
+  ): Promise<{ data: OpenAIChatCompletion; meta: OpenAICompatMeta }> {
+    const res = await fetch(`${API_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ ...body, stream: false }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new SmartRouteApiError(
+        res.status,
+        json?.error?.code ?? 'OPENAI_COMPAT_ERROR',
+        json?.error?.message ?? 'Chat completion failed',
+        json?.error,
+      );
+    }
+    return { data: json as OpenAIChatCompletion, meta: readCompatMeta(res) };
+  },
+
+  async *chatCompletionsStream(
+    apiKey: string,
+    body: {
+      model?: string;
+      messages: OpenAIChatMessage[];
+      max_tokens?: number;
+      temperature?: number;
+    },
+  ): AsyncGenerator<{ content?: string; done?: boolean; error?: string; meta?: OpenAICompatMeta }> {
+    const res = await fetch(`${API_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ ...body, stream: true }),
+    });
+    const meta = readCompatMeta(res);
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new SmartRouteApiError(
+        res.status,
+        json?.error?.code ?? 'OPENAI_COMPAT_ERROR',
+        json?.error?.message ?? 'Streaming chat failed',
+        json?.error,
+      );
+    }
+    if (!res.body) {
+      throw new SmartRouteApiError(500, 'NO_BODY', 'Empty stream body');
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    yield { meta };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n');
+      buffer = parts.pop() ?? '';
+      for (const line of parts) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === '[DONE]') {
+          yield { done: true };
+          return;
+        }
+        try {
+          const chunk = JSON.parse(payload) as {
+            error?: { message?: string };
+            choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
+          };
+          if (chunk.error?.message) {
+            yield { error: chunk.error.message };
+            return;
+          }
+          const content = chunk.choices?.[0]?.delta?.content;
+          if (content) yield { content };
+        } catch {
+          // ignore malformed SSE lines
+        }
+      }
+    }
+    yield { done: true };
+  },
 };

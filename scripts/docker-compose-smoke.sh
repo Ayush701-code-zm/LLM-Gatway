@@ -31,6 +31,8 @@ grep -q 'pg_isready' "${COMPOSE}" || { echo "✗ missing postgres healthcheck"; 
 grep -q 'redis-cli' "${COMPOSE}" || { echo "✗ missing redis healthcheck"; exit 1; }
 grep -q '/health/live' "${COMPOSE}" || { echo "✗ missing api healthcheck"; exit 1; }
 grep -q "profiles: \\['full'\\]" "${COMPOSE}" || { echo "✗ missing full profile services"; exit 1; }
+grep -q '^  worker:' "${COMPOSE}" || { echo "✗ missing celery worker service"; exit 1; }
+grep -q '^  beat:' "${COMPOSE}" || { echo "✗ missing celery beat service"; exit 1; }
 echo "✓ required services and healthchecks present"
 
 echo ""

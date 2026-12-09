@@ -61,6 +61,7 @@ class Settings(BaseSettings):
 
     semantic_cache_threshold: float = Field(default=0.92, alias="SEMANTIC_CACHE_THRESHOLD")
     cache_ttl_seconds: int = Field(default=3600, alias="CACHE_TTL_SECONDS")
+    embedding_provider: str | None = Field(default=None, alias="EMBEDDING_PROVIDER")
     embedding_model: str = Field(default="text-embedding-3-small", alias="EMBEDDING_MODEL")
 
     rate_limit_window_ms: int = Field(default=60_000, alias="RATE_LIMIT_WINDOW_MS")

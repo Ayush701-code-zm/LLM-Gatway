@@ -257,7 +257,8 @@ def attach_rate_limit_headers(response: Response, rate_limit_info) -> None:
 
 class BackpressureMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        if not request.url.path.startswith("/api/v1/chat"):
+        path = request.url.path
+        if not (path.startswith("/api/v1/chat") or path.startswith("/v1/chat")):
             return await call_next(request)
         try:
             await acquire_backpressure()

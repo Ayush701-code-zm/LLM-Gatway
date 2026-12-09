@@ -12,6 +12,7 @@ from smartroute.errors import AppError, app_error_handler, pydantic_validation_h
 from smartroute.routes import api_router
 from smartroute.routes.health import router as health_router
 from smartroute.routes.metrics import router as metrics_router
+from smartroute.routes.openai_compat import router as openai_compat_router
 from smartroute.routes.scim import scim_router
 
 app = FastAPI(
@@ -32,6 +33,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+app.include_router(openai_compat_router)
 app.include_router(scim_router)
 app.include_router(health_router)
 app.include_router(metrics_router)

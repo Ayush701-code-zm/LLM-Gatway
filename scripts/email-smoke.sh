@@ -17,7 +17,7 @@ echo ""
 
 if ! curl -sf "$MAILHOG_API_URL/api/v2/messages" >/dev/null 2>&1; then
   echo "✗ Mailhog is not reachable at $MAILHOG_API_URL"
-  echo "  Start it with: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mailhog"
+  echo "  Start it with: make infra   (includes Mailhog on :1025 / UI :8025)"
   exit 1
 fi
 echo "✓ Mailhog API reachable"
@@ -25,9 +25,13 @@ echo "✓ Mailhog API reachable"
 BEFORE="$(curl -sf "$MAILHOG_API_URL/api/v2/messages" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("total",0))' 2>/dev/null || echo 0)"
 
 echo "→ Sending test email…"
+PYTHON_BIN="$ROOT/apps/api/.venv/bin/python"
+if [[ ! -x "$PYTHON_BIN" ]]; then
+  PYTHON_BIN="python3"
+fi
 SMTP_HOST="$SMTP_HOST" SMTP_PORT="$SMTP_PORT" SMTP_USER="${SMTP_USER:-}" SMTP_PASS="${SMTP_PASS:-}" \
   EMAIL_FROM="$EMAIL_FROM" EMAIL_TO="$EMAIL_TO" \
-  node "$ROOT/scripts/email-smoke-send.mjs"
+  "$PYTHON_BIN" "$ROOT/scripts/email-smoke-send.py"
 
 sleep 1
 

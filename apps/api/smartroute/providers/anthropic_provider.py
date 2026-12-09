@@ -8,6 +8,7 @@ from anthropic import AsyncAnthropic
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
 
@@ -23,9 +24,8 @@ class AnthropicProvider(LLMProvider):
     name = "ANTHROPIC"
 
     def __init__(self) -> None:
-        self._client = (
-            AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY) if settings.ANTHROPIC_API_KEY else None
-        )
+        key = settings.ANTHROPIC_API_KEY if is_real_secret(settings.ANTHROPIC_API_KEY) else None
+        self._client = AsyncAnthropic(api_key=key) if key else None
 
     @property
     def is_configured(self) -> bool:

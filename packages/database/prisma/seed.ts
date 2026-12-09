@@ -214,6 +214,22 @@ const MODELS = [
     qualityTier:          'STANDARD' as const,
     complexityMinLevel:   'MEDIUM'   as const,
   },
+  {
+    provider:            'OLLAMA'    as const,
+    modelId:             'nomic-embed-text',
+    displayName:         'Nomic Embed Text',
+    description:         'Local embedding model for semantic cache without OpenAI (768-d, padded to 1536).',
+    inputCostPerMillion:  0.0,
+    outputCostPerMillion: 0.0,
+    contextWindow:        8_192,
+    maxOutputTokens:      0,
+    supportsStreaming:    false,
+    supportsVision:       false,
+    supportsFunctions:    false,
+    supportsEmbeddings:   true,
+    qualityTier:          'ECONOMY'  as const,
+    complexityMinLevel:   'SIMPLE'   as const,
+  },
 
   // ── Cohere ───────────────────────────────────────────────────
   {

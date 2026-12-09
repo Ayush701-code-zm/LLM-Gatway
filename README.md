@@ -215,6 +215,10 @@ npm run db:seed
 # Install Python API + start dev servers (FastAPI :3001 + Next.js :3000)
 make api-install
 make dev
+
+# Background jobs (anomalies, budget alerts, webhooks, provider health, cache)
+# Run in a second terminal — needs Redis from `make infra`
+make workers
 ```
 
 ### Default credentials (seed)
@@ -269,9 +273,10 @@ make smoke
 make test-gateway
 # See docs/GATEWAY_SMOKE.md
 
-# Local SMTP smoke via Mailhog
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mailhog
+# Local SMTP smoke via Mailhog (included in `make infra`)
+make infra
 make email-smoke
+# UI: http://localhost:8025
 
 # Stripe staging smoke (remote API + Stripe env vars)
 make stripe-staging-smoke
@@ -305,6 +310,7 @@ TAG=v0.1.3 make release-preflight
 |---|---|---|---|
 | `POST` | `/api/v1/chat` | API Key | Blocking chat completion |
 | `POST` | `/api/v1/chat/stream` | API Key | SSE streaming chat |
+| `POST` | `/v1/chat/completions` | API Key | OpenAI-compatible chat (+ stream) |
 
 ### Analytics
 | Method | Endpoint | Description |
@@ -400,6 +406,9 @@ Full Swagger UI: [http://localhost:3001/docs](http://localhost:3001/docs)
 ```
 make setup          # First-time dev environment setup
 make dev            # Start FastAPI (uvicorn) + web in watch mode
+make workers        # Celery worker + beat (anomalies, budgets, webhooks, health)
+make worker         # Celery worker only
+make beat           # Celery beat only
 make dev-api        # FastAPI only
 make api-install    # Create venv + pip install apps/api
 make infra          # Start Docker infrastructure

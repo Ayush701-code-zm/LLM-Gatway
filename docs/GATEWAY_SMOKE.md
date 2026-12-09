@@ -1,6 +1,6 @@
 # Full Gateway Smoke (`test-gateway.sh`)
 
-This guide covers the **full LLM gateway pipeline** smoke test — login, API key creation, real chat request, semantic cache verification, and analytics.
+This guide covers the **full LLM gateway pipeline** smoke test — login, API key creation, real chat request, semantic cache verification, SSE streaming, and analytics.
 
 For CI-safe smoke without LLM keys, use [`test-gateway-ci.sh`](../scripts/test-gateway-ci.sh) instead.
 
@@ -11,34 +11,45 @@ For CI-safe smoke without LLM keys, use [`test-gateway-ci.sh`](../scripts/test-g
 | 1 | `GET /health` | No |
 | 2 | `POST /auth/login` | No (seed user) |
 | 3 | `POST /api-keys` | No |
-| 4 | `POST /chat` | **Yes** |
-| 5 | Duplicate `POST /chat` (cache) | **Yes** (OpenAI key helps embeddings) |
-| 6 | `GET /analytics/overview` | No |
+| 4 | `POST /chat` | **Yes** (cloud key **or** local Ollama) |
+| 5 | Duplicate `POST /chat` (cache) | OpenAI embeddings **or** Ollama `nomic-embed-text` |
+| 6 | `POST /chat/stream` (SSE) | Same as step 4 |
+| 7 | `POST /v1/chat/completions` | Same as step 4 (OpenAI-compatible) |
+| 8 | `GET /analytics/overview` | No |
+
+See also [`OPENAI_COMPAT.md`](./OPENAI_COMPAT.md) for SDK `baseURL` swap.
 
 ## Prerequisites
 
-1. API running (local: `make dev` or Docker stack)
-2. Database seeded (`make seed` or `npm run db:seed`)
-3. At least one provider API key in `.env`:
+1. Infra + API: `make infra && make api-install && make migrate && make seed && make dev`
+2. At least one LLM backend:
+
+**Option A — Local Ollama (no cloud keys):**
 
 ```bash
-OPENAI_API_KEY=sk-...
-# and/or
-ANTHROPIC_API_KEY=sk-ant-...
-# and/or
+# Chat + local semantic-cache embeddings
+ollama pull llama3.2:3b
+ollama pull nomic-embed-text
+# OLLAMA_BASE_URL=http://localhost:11434  (default)
+```
+
+Placeholder cloud keys in `.env` (`sk-...`, `AIza...`) are ignored so routing prefers Ollama. With no OpenAI key, semantic cache uses Ollama `nomic-embed-text` (padded to 1536-d).
+
+**Option B — Cloud provider:**
+
+```bash
+OPENAI_API_KEY=sk-proj-...          # real key, not sk-...
+ANTHROPIC_API_KEY=sk-ant-api03-...
 GOOGLE_GENERATIVE_AI_API_KEY=AIza...
 ```
 
-For semantic cache step (5), an **OpenAI** key is recommended (`EMBEDDING_MODEL=text-embedding-3-small`).
+For semantic cache step (5): OpenAI embeddings when `OPENAI_API_KEY` is set; otherwise Ollama `nomic-embed-text`.
 
 ## Local run
 
 ```bash
-# Default target http://localhost:3001
 make test-gateway
-
-# Or explicitly:
-API_URL=http://localhost:3001 ./scripts/test-gateway.sh
+# Or: API_URL=http://localhost:3001 ./scripts/test-gateway.sh
 ```
 
 Expected output ends with `All tests passed! ✅` and prints request ID, provider, cost, and cache hit status.
@@ -63,7 +74,7 @@ The job starts Postgres + Redis, migrates, seeds, starts the API, and runs `test
 |---------|-----|
 | Login failed | Run `make seed`; use `admin@smartroute.dev` / `admin123` |
 | Chat returns 502/503 | No valid LLM key or provider outage |
-| Cache always misses | Set `OPENAI_API_KEY` for embedding model |
+| Cache always misses | Pull `nomic-embed-text` (Ollama) or set `OPENAI_API_KEY` |
 | `curl: (7) Failed to connect` | API not running on `API_URL` |
 
 ## Related

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
@@ -233,11 +232,12 @@ class GatewayService:
         savings_usd = max(0.0, baseline_cost_usd - actual_cost_usd)
 
         await budget_guard.check(workspace_id, actual_cost_usd, repo)
-        asyncio.create_task(budget_guard.record_spend(workspace_id, actual_cost_usd, repo))
+        # Await on the request session — concurrent create_task() corrupts asyncpg.
+        await budget_guard.record_spend(workspace_id, actual_cost_usd, repo)
 
         if not cache_result.hit and workspace.semantic_cache_enabled:
-            asyncio.create_task(
-                semantic_cache.store(
+            try:
+                await semantic_cache.store(
                     {
                         "prompt": request.message,
                         "response": response.content,
@@ -250,9 +250,11 @@ class GatewayService:
                     },
                     repo,
                 )
-            )
+            except Exception as cache_err:
+                logger.warn("semantic_cache_store_skipped", err=str(cache_err))
 
         total_latency_ms = int((time.time() - overall_start) * 1000)
+        # Persist request first so provider_logs / routing_decisions FK targets exist.
         await repo.create_request(
             {
                 "id": request_id,
@@ -284,20 +286,23 @@ class GatewayService:
             }
         )
 
-        asyncio.create_task(
-            repo.create_routing_decision(
-                {
-                    "request_id": request_id,
-                    "model_registry_id": model_entry.id if model_entry else routing_result.model_registry_id,
-                    "strategy": routing_result.strategy,
-                    "complexity_level": routing_result.complexity_level,
-                    "complexity_score": routing_result.complexity_score,
-                    "candidate_models": [asdict(c) for c in routing_result.candidate_models],
-                    "selection_reason": routing_result.selection_reason,
-                    "estimated_cost_usd": actual_cost_usd,
-                    "decision_latency_ms": routing_result.decision_latency_ms,
-                }
-            )
+        if execution.get("provider_log"):
+            await repo.create_provider_log(execution["provider_log"])
+        if execution.get("fallback_event"):
+            await repo.create_fallback_event(execution["fallback_event"])
+
+        await repo.create_routing_decision(
+            {
+                "request_id": request_id,
+                "model_registry_id": model_entry.id if model_entry else routing_result.model_registry_id,
+                "strategy": routing_result.strategy,
+                "complexity_level": routing_result.complexity_level,
+                "complexity_score": routing_result.complexity_score,
+                "candidate_models": [asdict(c) for c in routing_result.candidate_models],
+                "selection_reason": routing_result.selection_reason,
+                "estimated_cost_usd": actual_cost_usd,
+                "decision_latency_ms": routing_result.decision_latency_ms,
+            }
         )
 
         gateway_metrics.record_request(
@@ -532,11 +537,12 @@ class GatewayService:
         savings_usd = max(0.0, baseline_cost_usd - actual_cost_usd)
 
         await budget_guard.check(workspace_id, actual_cost_usd, repo)
-        asyncio.create_task(budget_guard.record_spend(workspace_id, actual_cost_usd, repo))
+        # Await on the request session — concurrent create_task() corrupts asyncpg.
+        await budget_guard.record_spend(workspace_id, actual_cost_usd, repo)
 
         if workspace.semantic_cache_enabled:
-            asyncio.create_task(
-                semantic_cache.store(
+            try:
+                await semantic_cache.store(
                     {
                         "prompt": request.message,
                         "response": response.content,
@@ -549,9 +555,11 @@ class GatewayService:
                     },
                     repo,
                 )
-            )
+            except Exception as cache_err:
+                logger.warn("semantic_cache_store_skipped", err=str(cache_err))
 
         total_latency_ms = int((time.time() - overall_start) * 1000)
+        # Persist request first so provider_logs / routing_decisions FK targets exist.
         await repo.create_request(
             {
                 "id": request_id,
@@ -583,20 +591,23 @@ class GatewayService:
             }
         )
 
-        asyncio.create_task(
-            repo.create_routing_decision(
-                {
-                    "request_id": request_id,
-                    "model_registry_id": model_entry.id if model_entry else routing_result.model_registry_id,
-                    "strategy": routing_result.strategy,
-                    "complexity_level": routing_result.complexity_level,
-                    "complexity_score": routing_result.complexity_score,
-                    "candidate_models": [asdict(c) for c in routing_result.candidate_models],
-                    "selection_reason": routing_result.selection_reason,
-                    "estimated_cost_usd": actual_cost_usd,
-                    "decision_latency_ms": routing_result.decision_latency_ms,
-                }
-            )
+        if execution.get("provider_log"):
+            await repo.create_provider_log(execution["provider_log"])
+        if execution.get("fallback_event"):
+            await repo.create_fallback_event(execution["fallback_event"])
+
+        await repo.create_routing_decision(
+            {
+                "request_id": request_id,
+                "model_registry_id": model_entry.id if model_entry else routing_result.model_registry_id,
+                "strategy": routing_result.strategy,
+                "complexity_level": routing_result.complexity_level,
+                "complexity_score": routing_result.complexity_score,
+                "candidate_models": [asdict(c) for c in routing_result.candidate_models],
+                "selection_reason": routing_result.selection_reason,
+                "estimated_cost_usd": actual_cost_usd,
+                "decision_latency_ms": routing_result.decision_latency_ms,
+            }
         )
 
         gateway_metrics.record_request(
@@ -718,43 +729,37 @@ class GatewayService:
                     gateway_metrics.update_circuit_breaker(provider_name, model, "CLOSED")
 
                     model_entry = await repo.find_model_by_provider_and_id(provider_name, model)
+                    provider_log = None
                     if model_entry:
-                        asyncio.create_task(
-                            repo.create_provider_log(
-                                {
-                                    "request_id": request_id,
-                                    "model_registry_id": model_entry.id,
-                                    "attempt_number": attempt,
-                                    "success": True,
-                                    "latency_ms": llm_response.latency_ms,
-                                    "input_tokens": llm_response.input_tokens,
-                                    "output_tokens": llm_response.output_tokens,
-                                    "cost_usd": provider_client.calculate_cost(
-                                        llm_response.input_tokens,
-                                        llm_response.output_tokens,
-                                        model,
-                                    ),
-                                }
-                            )
-                        )
+                        provider_log = {
+                            "request_id": request_id,
+                            "model_registry_id": model_entry.id,
+                            "attempt_number": attempt,
+                            "success": True,
+                            "latency_ms": llm_response.latency_ms,
+                            "input_tokens": llm_response.input_tokens,
+                            "output_tokens": llm_response.output_tokens,
+                            "cost_usd": provider_client.calculate_cost(
+                                llm_response.input_tokens,
+                                llm_response.output_tokens,
+                                model,
+                            ),
+                        }
 
+                    fallback_event = None
                     if not is_first:
                         fallback_used = True
                         first = providers[0]
-                        asyncio.create_task(
-                            repo.create_fallback_event(
-                                {
-                                    "request_id": request_id,
-                                    "failed_provider": first["provider"],
-                                    "failed_model_id": first["model"],
-                                    "fallback_provider": provider_name,
-                                    "fallback_model_id": model,
-                                    "failure_reason": str(last_error) if last_error else "unknown",
-                                    "success": True,
-                                    "fallback_latency_ms": llm_response.latency_ms,
-                                }
-                            )
-                        )
+                        fallback_event = {
+                            "request_id": request_id,
+                            "failed_provider": first["provider"],
+                            "failed_model_id": first["model"],
+                            "fallback_provider": provider_name,
+                            "fallback_model_id": model,
+                            "failure_reason": str(last_error) if last_error else "unknown",
+                            "success": True,
+                            "fallback_latency_ms": llm_response.latency_ms,
+                        }
                         gateway_metrics.record_fallback(first["provider"], provider_name)
 
                     return {
@@ -763,6 +768,8 @@ class GatewayService:
                         "retry_count": retry_count,
                         "provider_used": provider_name,
                         "model_used": model,
+                        "provider_log": provider_log,
+                        "fallback_event": fallback_event,
                     }
                 except Exception as err:
                     last_error = err
@@ -859,43 +866,37 @@ class GatewayService:
                     gateway_metrics.update_circuit_breaker(provider_name, model, "CLOSED")
 
                     model_entry = await repo.find_model_by_provider_and_id(provider_name, model)
+                    provider_log = None
                     if model_entry:
-                        asyncio.create_task(
-                            repo.create_provider_log(
-                                {
-                                    "request_id": request_id,
-                                    "model_registry_id": model_entry.id,
-                                    "attempt_number": attempt,
-                                    "success": True,
-                                    "latency_ms": llm_response.latency_ms,
-                                    "input_tokens": llm_response.input_tokens,
-                                    "output_tokens": llm_response.output_tokens,
-                                    "cost_usd": provider_client.calculate_cost(
-                                        llm_response.input_tokens,
-                                        llm_response.output_tokens,
-                                        model,
-                                    ),
-                                }
-                            )
-                        )
+                        provider_log = {
+                            "request_id": request_id,
+                            "model_registry_id": model_entry.id,
+                            "attempt_number": attempt,
+                            "success": True,
+                            "latency_ms": llm_response.latency_ms,
+                            "input_tokens": llm_response.input_tokens,
+                            "output_tokens": llm_response.output_tokens,
+                            "cost_usd": provider_client.calculate_cost(
+                                llm_response.input_tokens,
+                                llm_response.output_tokens,
+                                model,
+                            ),
+                        }
 
+                    fallback_event = None
                     if not is_first:
                         fallback_used = True
                         first = providers[0]
-                        asyncio.create_task(
-                            repo.create_fallback_event(
-                                {
-                                    "request_id": request_id,
-                                    "failed_provider": first["provider"],
-                                    "failed_model_id": first["model"],
-                                    "fallback_provider": provider_name,
-                                    "fallback_model_id": model,
-                                    "failure_reason": str(last_error) if last_error else "unknown",
-                                    "success": True,
-                                    "fallback_latency_ms": llm_response.latency_ms,
-                                }
-                            )
-                        )
+                        fallback_event = {
+                            "request_id": request_id,
+                            "failed_provider": first["provider"],
+                            "failed_model_id": first["model"],
+                            "fallback_provider": provider_name,
+                            "fallback_model_id": model,
+                            "failure_reason": str(last_error) if last_error else "unknown",
+                            "success": True,
+                            "fallback_latency_ms": llm_response.latency_ms,
+                        }
                         gateway_metrics.record_fallback(first["provider"], provider_name)
 
                     return {
@@ -904,6 +905,8 @@ class GatewayService:
                         "retry_count": retry_count,
                         "provider_used": provider_name,
                         "model_used": model,
+                        "provider_log": provider_log,
+                        "fallback_event": fallback_event,
                     }
                 except Exception as err:
                     last_error = err

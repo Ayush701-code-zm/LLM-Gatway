@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Verify SMTP env vars are set (does not send email).
+# Mailhog (SMTP_PORT=1025) only requires SMTP_HOST + EMAIL_FROM.
 set -euo pipefail
 
 MISSING=0
@@ -18,14 +19,16 @@ echo "Email (SMTP) environment check"
 echo "=============================="
 
 check_var SMTP_HOST
-check_var SMTP_USER
-check_var SMTP_PASS
 check_var EMAIL_FROM
 
-if [[ -n "${SMTP_PORT:-}" ]]; then
-  echo "✓ SMTP_PORT is set (${SMTP_PORT})"
+SMTP_PORT="${SMTP_PORT:-587}"
+echo "✓ SMTP_PORT is ${SMTP_PORT}"
+
+if [[ "$SMTP_PORT" == "1025" ]]; then
+  echo "✓ Mailhog mode — SMTP_USER/SMTP_PASS not required"
 else
-  echo "⚠ SMTP_PORT not set (defaults to 587 in app config)"
+  check_var SMTP_USER
+  check_var SMTP_PASS
 fi
 
 if [[ -n "${EMAIL_FROM:-}" && "$EMAIL_FROM" != *"@"* ]]; then
@@ -35,7 +38,8 @@ fi
 if [[ $MISSING -eq 1 ]]; then
   echo ""
   echo "Set missing variables before enabling transactional email."
-  echo "Without SMTP, password reset and team invites log URLs in dev only."
+  echo "Local: make infra  (Mailhog) + SMTP_HOST=localhost SMTP_PORT=1025 EMAIL_FROM=..."
+  echo "Without SMTP, password reset and team invites are skipped."
   exit 1
 fi
 

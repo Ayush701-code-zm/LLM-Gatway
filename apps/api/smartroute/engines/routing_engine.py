@@ -17,16 +17,30 @@ class RoutingEngine:
     async def route(self, ctx: RoutingContext, repo: GatewayRepository) -> RoutingResult:
         start = time.time()
 
+        from smartroute.providers.registry import provider_registry
+
         workspace = await repo.get_workspace_routing_config(ctx.workspace_id)
         strategy = workspace.default_routing_strategy
         allowed_providers = workspace.allowed_providers
+
+        configured = {p.name for p in provider_registry.get_configured()}
+        if allowed_providers:
+            route_providers = [p for p in allowed_providers if p in configured]
+        else:
+            route_providers = sorted(configured)
+
+        if not route_providers:
+            raise RuntimeError(
+                "No configured LLM providers available. "
+                "Set a real OPENAI/ANTHROPIC/GOOGLE key or run Ollama locally."
+            )
 
         complexity = classify_complexity(ctx.prompt)
         complexity_level = str(complexity["level"])
         complexity_score = float(complexity["score"])
 
         candidates = await repo.find_models_for_routing(
-            allowed_providers,
+            route_providers,
             self._get_eligible_complexity_levels(complexity_level),  # type: ignore[arg-type]
         )
 

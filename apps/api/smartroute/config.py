@@ -60,6 +60,8 @@ class Settings(BaseSettings):
 
     SEMANTIC_CACHE_THRESHOLD: float = 0.92
     CACHE_TTL_SECONDS: int = 3600
+    # Empty = auto (OpenAI if keyed, else Ollama). Override with OPENAI or OLLAMA.
+    EMBEDDING_PROVIDER: str | None = None
     EMBEDDING_MODEL: str = "text-embedding-3-small"
     MAX_INFLIGHT_REQUESTS: int = 500
 
@@ -72,8 +74,18 @@ class Settings(BaseSettings):
 
     QUEUE_CONCURRENCY_ANALYTICS: int = 5
     QUEUE_CONCURRENCY_HEALTH_CHECKS: int = 2
+    CELERY_BROKER_URL: str | None = None
+    CELERY_RESULT_BACKEND: str | None = None
 
     DATABASE_URL: str = "postgresql://postgres:postgres@localhost:5432/smartroute"
+
+    @property
+    def celery_broker_url(self) -> str:
+        return self.CELERY_BROKER_URL or self.REDIS_URL
+
+    @property
+    def celery_result_backend(self) -> str:
+        return self.CELERY_RESULT_BACKEND or self.CELERY_BROKER_URL or self.REDIS_URL
 
     @field_validator("REQUIRE_EMAIL_VERIFICATION", mode="before")
     @classmethod

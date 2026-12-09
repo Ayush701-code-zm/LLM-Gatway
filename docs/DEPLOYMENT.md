@@ -77,14 +77,15 @@ Or run everything at once:
 
 ### Local email testing (Mailhog)
 
-Start Mailhog with dev infrastructure:
+Mailhog starts with infrastructure:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mailhog
-make email-smoke
+make infra          # postgres, redis, prometheus, grafana, mailhog
+make email-smoke    # sends a test message into Mailhog
 ```
 
-Mailhog UI: http://localhost:8025 · SMTP: `localhost:1025`
+Mailhog UI: http://localhost:8025 · SMTP: `localhost:1025`  
+Configure `.env` with `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `EMAIL_FROM=noreply@smartroute.dev` (no user/pass needed).
 
 See also [STRIPE_PRODUCTION.md](./STRIPE_PRODUCTION.md) and [NPM_PUBLISH.md](./NPM_PUBLISH.md). Production cutover: [PRODUCTION_CUTOVER.md](./PRODUCTION_CUTOVER.md).
 
@@ -163,6 +164,27 @@ Validate Compose structure before deploy:
 chmod +x scripts/docker-compose-smoke.sh
 ./scripts/docker-compose-smoke.sh
 ```
+
+---
+
+## Celery Workers
+
+Background jobs power anomalies, budget alerts, webhook delivery, provider health checks, cache maintenance, and spend aggregation.
+
+**Docker (full stack):**
+
+```bash
+docker compose --profile full up -d api worker beat web
+```
+
+**Local / hybrid (API on host, Redis in Docker):**
+
+```bash
+make infra
+make workers   # or: make worker & make beat
+```
+
+Ensure `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` (or `REDIS_URL`) point at Redis.
 
 ---
 

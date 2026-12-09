@@ -12,7 +12,8 @@
 .PHONY: help setup dev stop clean infra migrate seed test typecheck lint logs \
         load-smoke load-ramp load-spike load-soak smoke smoke-infra smoke-gateway \
         test-gateway-ci sdk-smoke verify-prod-env verify-email verify-stripe \
-        stripe-staging-smoke email-smoke test-gateway release-preflight cutover-smoke
+        stripe-staging-smoke email-smoke test-gateway release-preflight cutover-smoke \
+        workers worker beat
 
 # ── Config ──────────────────────────────────────────────────────
 COMPOSE      = docker compose
@@ -25,7 +26,10 @@ help:
 	@echo ""
 	@echo "  make setup      Install deps, start infra, migrate DB, seed data"
 	@echo "  make dev        Start API (port 3001) + Web (port 3000) in watch mode"
-	@echo "  make infra      Start only infrastructure (Postgres, Redis, Prometheus, Grafana)"
+	@echo "  make workers    Start Celery worker + beat (anomalies, budgets, webhooks, health)"
+	@echo "  make worker     Start Celery worker only"
+	@echo "  make beat       Start Celery beat scheduler only"
+	@echo "  make infra      Start Postgres, Redis, Prometheus, Grafana, Mailhog"
 	@echo "  make infra-stop Stop infrastructure containers"
 	@echo "  make migrate    Run Prisma migrations"
 	@echo "  make seed       Seed model registry + dev user"
@@ -63,6 +67,7 @@ setup: install api-install infra wait-healthy migrate seed
 	@echo "    API Docs   → http://localhost:3001/docs"
 	@echo "    Grafana    → http://localhost:3002  (admin / admin)"
 	@echo "    Prometheus → http://localhost:9090"
+	@echo "    Mailhog    → http://localhost:8025  (SMTP :1025)"
 	@echo "    Prisma     → make studio"
 	@echo ""
 	@echo "  Dev login:"
@@ -77,7 +82,8 @@ install:
 # ── Infrastructure ───────────────────────────────────────────────
 infra:
 	@echo "🐳  Starting infrastructure services…"
-	$(COMPOSE_INFRA) up -d postgres redis prometheus grafana
+	$(COMPOSE_INFRA) up -d postgres redis prometheus grafana mailhog
+	@echo "    Mailhog SMTP → localhost:1025  |  UI → http://localhost:8025"
 	@echo "    Use 'make logs' to watch container output."
 
 infra-stop:
@@ -136,6 +142,23 @@ api-install:
 dev-web:
 	@echo "🚀  Starting Web dev server…"
 	npm run dev --workspace=apps/web
+
+# ── Celery (background jobs) ─────────────────────────────────────
+# Unlocks: webhook delivery, anomaly scans, budget alerts, provider health,
+# cache maintenance, daily spend aggregation, API key expiry.
+workers:
+	@echo "⚙️   Starting Celery worker + beat…"
+	@echo "    Requires Redis (make infra) and apps/api/.venv (make api-install)"
+	@(cd apps/api && .venv/bin/celery -A smartroute.workers.celery_app.celery_app worker --loglevel=info --concurrency=2) & \
+	 (cd apps/api && .venv/bin/celery -A smartroute.workers.celery_app.celery_app beat --loglevel=info)
+
+worker:
+	@echo "⚙️   Starting Celery worker…"
+	cd apps/api && .venv/bin/celery -A smartroute.workers.celery_app.celery_app worker --loglevel=info --concurrency=2
+
+beat:
+	@echo "⏱   Starting Celery beat…"
+	cd apps/api && .venv/bin/celery -A smartroute.workers.celery_app.celery_app beat --loglevel=info
 
 # ── Quality ──────────────────────────────────────────────────────
 test:

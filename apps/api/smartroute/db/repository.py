@@ -177,16 +177,16 @@ class GatewayRepository:
                     input_tokens, output_tokens, total_tokens, actual_cost_usd,
                     baseline_cost_usd, savings_usd, total_latency_ms, provider_latency_ms,
                     cache_hit, cache_entry_id, cache_similarity_score, complexity_level,
-                    fallback_used, retry_count, streaming_enabled
+                    fallback_used, retry_count, streaming_enabled, created_at, updated_at
                 ) VALUES (
-                    :id::uuid, :trace_id::uuid, :workspace_id::uuid, :api_key_id::uuid,
-                    :model_registry_id::uuid, :status::"RequestStatus",
+                    CAST(:id AS uuid), CAST(:trace_id AS uuid), CAST(:workspace_id AS uuid), CAST(:api_key_id AS uuid),
+                    CAST(:model_registry_id AS uuid), CAST(:status AS "RequestStatus"),
                     :prompt, :system_prompt, :requested_model, :response, :finish_reason,
                     :input_tokens, :output_tokens, :total_tokens, :actual_cost_usd,
                     :baseline_cost_usd, :savings_usd, :total_latency_ms, :provider_latency_ms,
-                    :cache_hit, :cache_entry_id::uuid, :cache_similarity_score,
-                    :complexity_level::"ComplexityLevel", :fallback_used, :retry_count,
-                    :streaming_enabled
+                    :cache_hit, CAST(:cache_entry_id AS uuid), :cache_similarity_score,
+                    CAST(:complexity_level AS "ComplexityLevel"), :fallback_used, :retry_count,
+                    :streaming_enabled, NOW(), NOW()
                 )
                 """
             ),
@@ -203,9 +203,9 @@ class GatewayRepository:
                     complexity_score, candidate_models, selection_reason,
                     estimated_cost_usd, decision_latency_ms
                 ) VALUES (
-                    gen_random_uuid(), :request_id::uuid, :model_registry_id::uuid,
-                    :strategy::"LoadBalancingStrategy", :complexity_level::"ComplexityLevel",
-                    :complexity_score, :candidate_models::jsonb, :selection_reason,
+                    gen_random_uuid(), CAST(:request_id AS uuid), CAST(:model_registry_id AS uuid),
+                    CAST(:strategy AS "LoadBalancingStrategy"), CAST(:complexity_level AS "ComplexityLevel"),
+                    :complexity_score, CAST(:candidate_models AS jsonb), :selection_reason,
                     :estimated_cost_usd, :decision_latency_ms
                 )
                 """
@@ -222,7 +222,7 @@ class GatewayRepository:
                     id, request_id, model_registry_id, attempt_number, success,
                     latency_ms, input_tokens, output_tokens, cost_usd
                 ) VALUES (
-                    gen_random_uuid(), :request_id::uuid, :model_registry_id::uuid,
+                    gen_random_uuid(), CAST(:request_id AS uuid), CAST(:model_registry_id AS uuid),
                     :attempt_number, :success, :latency_ms, :input_tokens,
                     :output_tokens, :cost_usd
                 )
@@ -241,9 +241,9 @@ class GatewayRepository:
                     fallback_provider, fallback_model_id, failure_reason,
                     success, fallback_latency_ms
                 ) VALUES (
-                    gen_random_uuid(), :request_id::uuid,
-                    :failed_provider::"ProviderName", :failed_model_id,
-                    :fallback_provider::"ProviderName", :fallback_model_id,
+                    gen_random_uuid(), CAST(:request_id AS uuid),
+                    CAST(:failed_provider AS "ProviderName"), :failed_model_id,
+                    CAST(:fallback_provider AS "ProviderName"), :fallback_model_id,
                     :failure_reason, :success, :fallback_latency_ms
                 )
                 """
@@ -258,7 +258,7 @@ class GatewayRepository:
                 """
                 SELECT id, name, limit_usd, current_spend, block_at_100, alert_at_80, alert_at_90
                 FROM budgets
-                WHERE workspace_id = :workspace_id::uuid AND is_active = true
+                WHERE workspace_id = CAST(:workspace_id AS uuid) AND is_active = true
                 """
             ),
             {"workspace_id": workspace_id},
@@ -270,7 +270,7 @@ class GatewayRepository:
             text(
                 """
                 UPDATE budgets SET current_spend = current_spend + :cost_usd
-                WHERE workspace_id = :workspace_id::uuid AND is_active = true
+                WHERE workspace_id = CAST(:workspace_id AS uuid) AND is_active = true
                 """
             ),
             {"workspace_id": workspace_id, "cost_usd": cost_usd},
@@ -287,8 +287,8 @@ class GatewayRepository:
             text(
                 """
                 SELECT id FROM budget_alerts
-                WHERE workspace_id = :workspace_id::uuid
-                  AND budget_id = :budget_id::uuid
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
+                  AND budget_id = CAST(:budget_id AS uuid)
                   AND severity = :severity::"AlertSeverity"
                   AND status IN ('PENDING', 'SENT')
                 LIMIT 1
@@ -306,7 +306,7 @@ class GatewayRepository:
                     id, workspace_id, budget_id, severity, status, threshold,
                     spend_at_alert, message
                 ) VALUES (
-                    gen_random_uuid(), :workspace_id::uuid, :budget_id::uuid,
+                    gen_random_uuid(), CAST(:workspace_id AS uuid), CAST(:budget_id AS uuid),
                     :severity::"AlertSeverity", 'PENDING', :threshold,
                     :spend_at_alert, :message
                 )
@@ -325,7 +325,7 @@ class GatewayRepository:
                     total_savings_usd = total_savings_usd + :cost_usd,
                     last_hit_at = NOW(),
                     updated_at = NOW()
-                WHERE id = :entry_id::uuid
+                WHERE id = CAST(:entry_id AS uuid)
                 """
             ),
             {"entry_id": entry_id, "cost_usd": cost_usd},
@@ -342,11 +342,11 @@ class GatewayRepository:
             text(
                 """
                 SELECT id, response, cost_usd,
-                       1 - (embedding <=> :embedding::vector) AS similarity
+                       1 - (embedding <=> CAST(:embedding AS vector)) AS similarity
                 FROM cache_entries
-                WHERE (workspace_id = :workspace_id::uuid OR workspace_id IS NULL)
+                WHERE (workspace_id = CAST(:workspace_id AS uuid) OR workspace_id IS NULL)
                   AND (expires_at IS NULL OR expires_at > NOW())
-                  AND 1 - (embedding <=> :embedding::vector) >= :threshold
+                  AND 1 - (embedding <=> CAST(:embedding AS vector)) >= :threshold
                 ORDER BY similarity DESC
                 LIMIT 1
                 """
@@ -364,13 +364,10 @@ class GatewayRepository:
                     model_id, provider, input_tokens, output_tokens, cost_usd,
                     embedding, expires_at, created_at, updated_at
                 ) VALUES (
-                    gen_random_uuid(), :workspace_id::uuid, :prompt_hash, :prompt, :response,
-                    :model_id, :provider::"ProviderName", :input_tokens, :output_tokens,
-                    :cost_usd, :embedding::vector, :expires_at, NOW(), NOW()
+                    gen_random_uuid(), CAST(:workspace_id AS uuid), :prompt_hash, :prompt, :response,
+                    :model_id, CAST(:provider AS "ProviderName"), :input_tokens, :output_tokens,
+                    :cost_usd, CAST(:embedding AS vector), :expires_at, NOW(), NOW()
                 )
-                ON CONFLICT (prompt_hash) DO UPDATE SET
-                    hit_count = cache_entries.hit_count,
-                    updated_at = NOW()
                 """
             ),
             data,
@@ -427,7 +424,7 @@ class GatewayRepository:
 
     async def get_model_by_id(self, model_id: str) -> ModelRegistryRow | None:
         result = await self.session.execute(
-            text("SELECT * FROM model_registry WHERE id = :id::uuid"),
+            text("SELECT * FROM model_registry WHERE id = CAST(:id AS uuid)"),
             {"id": model_id},
         )
         row = result.first()
@@ -494,7 +491,7 @@ class GatewayRepository:
             text(
                 f"""
                 UPDATE model_registry SET {', '.join(set_clauses)}, updated_at = NOW()
-                WHERE id = :id::uuid
+                WHERE id = CAST(:id AS uuid)
                 RETURNING *
                 """
             ),
@@ -505,7 +502,7 @@ class GatewayRepository:
 
     async def delete_model(self, model_id: str) -> None:
         await self.session.execute(
-            text("DELETE FROM model_registry WHERE id = :id::uuid"),
+            text("DELETE FROM model_registry WHERE id = CAST(:id AS uuid)"),
             {"id": model_id},
         )
         await self.session.commit()
@@ -547,7 +544,7 @@ class GatewayRepository:
                     COALESCE(SUM(actual_cost_usd), 0) AS sum_cost,
                     COUNT(*) AS cnt
                 FROM requests
-                WHERE workspace_id = :workspace_id::uuid
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
                   AND {time_filter}
                   AND status::text = ANY(:statuses)
                 """
@@ -566,7 +563,7 @@ class GatewayRepository:
             text(
                 """
                 SELECT COUNT(*) AS cnt FROM requests
-                WHERE workspace_id = :workspace_id::uuid
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
                   AND created_at >= :window_from
                   AND status = 'FAILED'
                 """
@@ -582,7 +579,7 @@ class GatewayRepository:
                 INSERT INTO notifications (
                     id, workspace_id, type, title, body, metadata
                 ) VALUES (
-                    gen_random_uuid(), :workspace_id::uuid,
+                    gen_random_uuid(), CAST(:workspace_id AS uuid),
                     :type::"NotificationType", :title, :body, :metadata::jsonb
                 )
                 """
@@ -608,7 +605,7 @@ class GatewayRepository:
             text(
                 """
                 SELECT role FROM workspace_members
-                WHERE user_id = :user_id::uuid AND workspace_id = :workspace_id::uuid
+                WHERE user_id = CAST(:user_id AS uuid) AND workspace_id = CAST(:workspace_id AS uuid)
                 """
             ),
             {"user_id": user_id, "workspace_id": workspace_id},

@@ -22,10 +22,16 @@ services:
       - '1025:1025'   # SMTP
       - '8025:8025'   # Web UI + API
 
-  # In development, run API (uvicorn) and Web outside Docker (`make dev`)
-  # Only infrastructure services are started
+  # In development, run API (uvicorn), Web, and Celery outside Docker
+  # (`make dev` + `make workers`). Only infrastructure services are started.
   api:
     profiles: ['full']
 
   web:
+    profiles: ['full']
+
+  worker:
+    profiles: ['full']
+
+  beat:
     profiles: ['full']

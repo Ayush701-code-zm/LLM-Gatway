@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
 
@@ -24,7 +25,8 @@ class OpenAIProvider(LLMProvider):
     name = "OPENAI"
 
     def __init__(self) -> None:
-        self._client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY) if settings.OPENAI_API_KEY else None
+        key = settings.OPENAI_API_KEY if is_real_secret(settings.OPENAI_API_KEY) else None
+        self._client = AsyncOpenAI(api_key=key) if key else None
 
     @property
     def is_configured(self) -> bool:

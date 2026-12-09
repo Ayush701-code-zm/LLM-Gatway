@@ -26,6 +26,7 @@ import {
   Plus,
   ShieldCheck,
   Radar,
+  MessageSquare,
 } from 'lucide-react';
 import { selectCurrentWorkspace, useAuthStore } from '@/store/auth';
 import { authApi, workspaceApi } from '@/lib/api';
@@ -34,6 +35,7 @@ import { cn } from '@/lib/utils';
 
 const NAV = [
   { href: '/dashboard',   icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/playground',  icon: MessageSquare,    label: 'Playground' },
   { href: '/analytics',   icon: BarChart3,        label: 'Analytics' },
   { href: '/requests',    icon: List,             label: 'Requests' },
   { href: '/cost-explorer', icon: DollarSign,     label: 'Cost Explorer' },

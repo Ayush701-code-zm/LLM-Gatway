@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 class EmailService:
     @property
     def is_configured(self) -> bool:
-        return bool(settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASS and settings.EMAIL_FROM)
+        # Host + From are enough (Mailhog / local SMTP often have no auth).
+        return bool(settings.SMTP_HOST and settings.EMAIL_FROM)
 
     async def send(self, to: str, subject: str, html: str, text: str | None = None) -> bool:
         if not self.is_configured:
@@ -31,16 +32,22 @@ class EmailService:
         message.set_content(plain)
         message.add_alternative(html, subtype="html")
 
+        send_kwargs: dict[str, object] = {
+            "hostname": settings.SMTP_HOST,
+            "port": settings.SMTP_PORT,
+        }
+        # Mailhog (1025) and plain SMTP (25) — no TLS. 465 = implicit TLS; else STARTTLS.
+        if settings.SMTP_PORT == 465:
+            send_kwargs["use_tls"] = True
+        elif settings.SMTP_PORT not in (25, 1025):
+            send_kwargs["start_tls"] = True
+
+        if settings.SMTP_USER and settings.SMTP_PASS:
+            send_kwargs["username"] = settings.SMTP_USER
+            send_kwargs["password"] = settings.SMTP_PASS
+
         try:
-            await aiosmtplib.send(
-                message,
-                hostname=settings.SMTP_HOST,
-                port=settings.SMTP_PORT,
-                username=settings.SMTP_USER,
-                password=settings.SMTP_PASS,
-                use_tls=settings.SMTP_PORT == 465,
-                start_tls=settings.SMTP_PORT != 465,
-            )
+            await aiosmtplib.send(message, **send_kwargs)
             logger.info("Email sent to=%s subject=%s", to, subject)
             return True
         except Exception:
