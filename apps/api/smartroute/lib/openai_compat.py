@@ -8,13 +8,18 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from smartroute.errors import AppError
-from smartroute.shared.schemas import ChatRequest
+from smartroute.lib.chat_messages import extract_text
+from smartroute.shared.schemas import ChatMessage, ChatRequest
 
 
 class OpenAIChatMessage(BaseModel):
     role: str
     content: str | list[dict[str, Any]] | None = None
     name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
+
+    model_config = {"extra": "allow"}
 
 
 class OpenAIChatCompletionRequest(BaseModel):
@@ -23,58 +28,44 @@ class OpenAIChatCompletionRequest(BaseModel):
     stream: bool = False
     max_tokens: int | None = Field(default=None, ge=1, le=32000)
     temperature: float | None = Field(default=None, ge=0, le=2)
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: str | dict[str, Any] | None = None
     user: str | None = None
     metadata: dict[str, str] | None = None
 
-
-def _extract_text(content: str | list[dict[str, Any]] | None) -> str:
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    parts: list[str] = []
-    for item in content:
-        if not isinstance(item, dict):
-            continue
-        if item.get("type") == "text" and isinstance(item.get("text"), str):
-            parts.append(item["text"])
-        elif isinstance(item.get("text"), str):
-            parts.append(item["text"])
-    return "\n".join(parts)
+    model_config = {"extra": "allow"}
 
 
 def to_chat_request(body: OpenAIChatCompletionRequest) -> ChatRequest:
-    systems: list[str] = []
-    turns: list[tuple[str, str]] = []
+    if not body.messages:
+        raise AppError.bad_request("messages is required")
 
+    chat_messages: list[ChatMessage] = []
     for msg in body.messages:
-        role = (msg.role or "").lower()
-        text = _extract_text(msg.content).strip()
-        if not text:
-            continue
-        if role == "system":
-            systems.append(text)
-        elif role in ("user", "assistant"):
-            turns.append((role, text))
-        elif role == "tool":
-            turns.append(("user", f"[tool]: {text}"))
+        chat_messages.append(
+            ChatMessage(
+                role=msg.role,
+                content=msg.content,
+                name=msg.name,
+                toolCallId=msg.tool_call_id,
+                toolCalls=msg.tool_calls,
+            )
+        )
 
-    if not turns:
-        raise AppError.bad_request("At least one user or assistant message is required")
-
-    if len(turns) == 1 and turns[0][0] == "user":
-        message = turns[0][1]
-    else:
-        message = "\n".join(f"{role.capitalize()}: {text}" for role, text in turns)
+    # Keep a flattened message for prompt-guard / complexity fallbacks
+    flat_parts = [extract_text(m.content) for m in body.messages if extract_text(m.content)]
+    flat = "\n".join(flat_parts)[:32000] or " "
 
     return ChatRequest(
-        message=message,
-        systemPrompt="\n\n".join(systems) if systems else None,
+        message=flat,
         model=body.model or "auto",
         stream=body.stream,
         maxTokens=body.max_tokens,
         temperature=body.temperature,
         metadata=body.metadata,
+        messages=chat_messages,
+        tools=body.tools,
+        toolChoice=body.tool_choice,
     )
 
 
@@ -86,9 +77,20 @@ def completion_id(request_id: str) -> str:
 def to_openai_response(gateway_payload: dict[str, Any], *, created: int | None = None) -> dict[str, Any]:
     request_id = str(gateway_payload.get("requestId") or "")
     model = str(gateway_payload.get("model") or "auto")
-    message = str(gateway_payload.get("message") or "")
+    message = gateway_payload.get("message")
     finish = str(gateway_payload.get("finishReason") or "stop")
     usage = gateway_payload.get("usage") or {}
+    tool_calls = gateway_payload.get("toolCalls")
+
+    assistant_message: dict[str, Any] = {
+        "role": "assistant",
+        "content": message if isinstance(message, str) else (message or None),
+    }
+    if tool_calls:
+        assistant_message["tool_calls"] = tool_calls
+        if finish in ("stop", "cache"):
+            finish = "tool_calls"
+
     return {
         "id": completion_id(request_id),
         "object": "chat.completion",
@@ -97,8 +99,8 @@ def to_openai_response(gateway_payload: dict[str, Any], *, created: int | None =
         "choices": [
             {
                 "index": 0,
-                "message": {"role": "assistant", "content": message},
-                "finish_reason": finish if finish != "cache" else "stop",
+                "message": assistant_message,
+                "finish_reason": "stop" if finish == "cache" else finish,
             }
         ],
         "usage": {
@@ -117,12 +119,15 @@ def openai_stream_chunk(
     content: str | None = None,
     finish_reason: str | None = None,
     role: str | None = None,
+    tool_calls: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     delta: dict[str, Any] = {}
     if role is not None:
         delta["role"] = role
     if content is not None:
         delta["content"] = content
+    if tool_calls is not None:
+        delta["tool_calls"] = tool_calls
     return {
         "id": completion_id(request_id),
         "object": "chat.completion.chunk",
@@ -161,4 +166,6 @@ def smartroute_headers(gateway_payload: dict[str, Any]) -> dict[str, str]:
         headers["X-Routing-Strategy"] = str(routing["strategy"])
     if routing.get("complexityLevel"):
         headers["X-Complexity-Level"] = str(routing["complexityLevel"])
+    if gateway_payload.get("toolCalls"):
+        headers["X-Tool-Calls"] = "true"
     return headers

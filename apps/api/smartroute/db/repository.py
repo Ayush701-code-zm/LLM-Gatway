@@ -87,12 +87,20 @@ class GatewayRepository:
         self,
         allowed_providers: list[str],
         complexity_levels: list[str],
+        *,
+        require_tools: bool = False,
+        require_vision: bool = False,
     ) -> list[ModelRegistryRow]:
         params: dict[str, Any] = {"complexity_levels": complexity_levels}
         provider_filter = ""
         if allowed_providers:
             provider_filter = "AND provider::text = ANY(:allowed_providers)"
             params["allowed_providers"] = allowed_providers
+        capability_filter = ""
+        if require_tools:
+            capability_filter += " AND supports_functions = true"
+        if require_vision:
+            capability_filter += " AND supports_vision = true"
 
         result = await self.session.execute(
             text(
@@ -104,6 +112,7 @@ class GatewayRepository:
                   AND supports_embeddings = false
                   AND complexity_min_level::text = ANY(:complexity_levels)
                   {provider_filter}
+                  {capability_filter}
                 ORDER BY quality_tier ASC, input_cost_per_million ASC
                 """
             ),
@@ -612,3 +621,92 @@ class GatewayRepository:
         )
         row = result.first()
         return bool(row and str(row.role) in ("OWNER", "ADMIN"))
+
+    async def list_provider_credentials(self, workspace_id: str) -> list[Any]:
+        result = await self.session.execute(
+            text(
+                """
+                SELECT id, provider, key_prefix, label, created_by_id,
+                       last_validated_at, created_at, updated_at
+                FROM provider_credentials
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
+                ORDER BY provider
+                """
+            ),
+            {"workspace_id": workspace_id},
+        )
+        return list(result.fetchall())
+
+    async def list_byok_providers(self, workspace_id: str) -> list[str]:
+        result = await self.session.execute(
+            text(
+                """
+                SELECT provider::text AS provider
+                FROM provider_credentials
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
+                """
+            ),
+            {"workspace_id": workspace_id},
+        )
+        return [str(row.provider) for row in result.fetchall()]
+
+    async def get_provider_credential_secret(self, workspace_id: str, provider: str) -> str | None:
+        result = await self.session.execute(
+            text(
+                """
+                SELECT encrypted_api_key
+                FROM provider_credentials
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
+                  AND provider = CAST(:provider AS "ProviderName")
+                """
+            ),
+            {"workspace_id": workspace_id, "provider": provider.upper()},
+        )
+        row = result.first()
+        return str(row.encrypted_api_key) if row else None
+
+    async def upsert_provider_credential(self, data: dict[str, Any]) -> Any:
+        result = await self.session.execute(
+            text(
+                """
+                INSERT INTO provider_credentials (
+                    id, workspace_id, provider, encrypted_api_key, key_prefix,
+                    label, created_by_id, created_at, updated_at
+                ) VALUES (
+                    gen_random_uuid(),
+                    CAST(:workspace_id AS uuid),
+                    CAST(:provider AS "ProviderName"),
+                    :encrypted_api_key,
+                    :key_prefix,
+                    :label,
+                    CAST(:created_by_id AS uuid),
+                    NOW(), NOW()
+                )
+                ON CONFLICT (workspace_id, provider) DO UPDATE SET
+                    encrypted_api_key = EXCLUDED.encrypted_api_key,
+                    key_prefix = EXCLUDED.key_prefix,
+                    label = COALESCE(EXCLUDED.label, provider_credentials.label),
+                    updated_at = NOW()
+                RETURNING id, provider, key_prefix, label, created_by_id,
+                          last_validated_at, created_at, updated_at
+                """
+            ),
+            data,
+        )
+        await self.session.commit()
+        return result.first()
+
+    async def delete_provider_credential(self, workspace_id: str, provider: str) -> bool:
+        result = await self.session.execute(
+            text(
+                """
+                DELETE FROM provider_credentials
+                WHERE workspace_id = CAST(:workspace_id AS uuid)
+                  AND provider = CAST(:provider AS "ProviderName")
+                RETURNING id
+                """
+            ),
+            {"workspace_id": workspace_id, "provider": provider.upper()},
+        )
+        await self.session.commit()
+        return result.first() is not None

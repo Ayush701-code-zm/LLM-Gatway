@@ -41,15 +41,41 @@ export interface PaginatedResponse<T> extends ApiResponse<T[]> {
 // Chat API
 // ===========================================================
 
-export const ChatRequestSchema = z.object({
-  message: z.string().min(1).max(32000),
-  systemPrompt: z.string().max(8000).optional(),
-  model: z.string().default('auto'),
-  stream: z.boolean().default(false),
-  maxTokens: z.number().int().min(1).max(32000).optional(),
-  temperature: z.number().min(0).max(2).optional(),
-  metadata: z.record(z.string()).optional(),
-});
+export const ChatContentPartSchema = z
+  .object({
+    type: z.string(),
+    text: z.string().optional(),
+    imageUrl: z.record(z.unknown()).optional(),
+  })
+  .passthrough();
+
+export const ChatMessageSchema = z
+  .object({
+    role: z.string(),
+    content: z.union([z.string(), z.array(z.union([ChatContentPartSchema, z.record(z.unknown())]))]).nullable().optional(),
+    name: z.string().optional(),
+    toolCallId: z.string().optional(),
+    toolCalls: z.array(z.record(z.unknown())).optional(),
+  })
+  .passthrough();
+
+export const ChatRequestSchema = z
+  .object({
+    message: z.string().max(32000).optional(),
+    systemPrompt: z.string().max(8000).optional(),
+    model: z.string().default('auto'),
+    stream: z.boolean().default(false),
+    maxTokens: z.number().int().min(1).max(32000).optional(),
+    temperature: z.number().min(0).max(2).optional(),
+    metadata: z.record(z.string()).optional(),
+    messages: z.array(ChatMessageSchema).optional(),
+    tools: z.array(z.record(z.unknown())).optional(),
+    toolChoice: z.union([z.string(), z.record(z.unknown())]).optional(),
+    images: z.array(z.string().url()).optional(),
+  })
+  .refine((v) => Boolean(v.messages?.length) || Boolean(v.message?.trim()), {
+    message: 'Either message or messages is required',
+  });
 
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
 
@@ -83,6 +109,7 @@ export interface ChatResponse {
     retryCount: number;
   };
   finishReason: string;
+  toolCalls?: Array<Record<string, unknown>>;
 }
 
 // ===========================================================

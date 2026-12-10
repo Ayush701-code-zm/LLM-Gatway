@@ -4,19 +4,50 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+
+class ChatContentPart(BaseModel):
+    type: str
+    text: str | None = None
+    image_url: dict[str, Any] | None = Field(default=None, alias="imageUrl")
+
+    model_config = {"populate_by_name": True, "extra": "allow"}
+
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str | list[ChatContentPart | dict[str, Any]] | None = None
+    name: str | None = None
+    tool_call_id: str | None = Field(default=None, alias="toolCallId")
+    tool_calls: list[dict[str, Any]] | None = Field(default=None, alias="toolCalls")
+
+    model_config = {"populate_by_name": True, "extra": "allow"}
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=32000)
+    message: str | None = Field(default=None, max_length=32000)
     system_prompt: str | None = Field(default=None, max_length=8000, alias="systemPrompt")
     model: str = "auto"
     stream: bool = False
     max_tokens: int | None = Field(default=None, ge=1, le=32000, alias="maxTokens")
     temperature: float | None = Field(default=None, ge=0, le=2)
     metadata: dict[str, str] | None = None
+    # OpenAI-style extensions (native + compat)
+    messages: list[ChatMessage] | None = None
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: str | dict[str, Any] | None = Field(default=None, alias="toolChoice")
+    images: list[str] | None = None  # convenience image URLs for native chat
 
     model_config = {"populate_by_name": True}
+
+    @model_validator(mode="after")
+    def require_message_or_messages(self) -> ChatRequest:
+        if self.messages:
+            return self
+        if self.message and self.message.strip():
+            return self
+        raise ValueError("Either message or messages is required")
 
 
 class EmbeddingsRequest(BaseModel):

@@ -9,6 +9,7 @@ import httpx
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.chat_messages import text_only_fallback
 from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
@@ -26,8 +27,10 @@ class CohereProvider(LLMProvider):
     name = "COHERE"
     base_url = "https://api.cohere.com/v2"
 
-    def __init__(self) -> None:
-        self._api_key = settings.COHERE_API_KEY if is_real_secret(settings.COHERE_API_KEY) else None
+    def __init__(self, api_key: str | None = None) -> None:
+        self._api_key = api_key if is_real_secret(api_key) else (
+            settings.COHERE_API_KEY if is_real_secret(settings.COHERE_API_KEY) else None
+        )
 
     @property
     def is_configured(self) -> bool:
@@ -39,13 +42,7 @@ class CohereProvider(LLMProvider):
         return self._api_key
 
     def _build_messages(self, messages: list[LLMMessage]) -> list[dict[str, str]]:
-        return [
-            {
-                "role": "assistant" if m.role == "assistant" else "system" if m.role == "system" else "user",
-                "content": m.content,
-            }
-            for m in messages
-        ]
+        return text_only_fallback(messages)
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
         api_key = self._assert_configured()

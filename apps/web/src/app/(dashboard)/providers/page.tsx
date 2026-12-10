@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -10,6 +10,8 @@ import {
   Wifi,
   Clock,
   Loader2,
+  KeyRound,
+  Trash2,
 } from 'lucide-react';
 import {
   RadarChart,
@@ -20,7 +22,15 @@ import {
   Tooltip,
 } from 'recharts';
 import { useApi } from '@/hooks/useApi';
-import { workspaceApi, infraHealthApi, type ProviderHealthRecord } from '@/lib/api';
+import { useAuthStore } from '@/store/auth';
+import {
+  workspaceApi,
+  infraHealthApi,
+  providerCredentialsApi,
+  SmartRouteApiError,
+  type ProviderHealthRecord,
+  type ProviderName,
+} from '@/lib/api';
 import { useWorkspaceRole } from '@/hooks/useWorkspaceRole';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -154,6 +164,198 @@ function LatencyRadar({ healthData }: { healthData: ProviderHealthRecord[] }) {
   );
 }
 
+function ByokSection({
+  canAdmin,
+  onChanged,
+}: {
+  canAdmin: boolean;
+  onChanged: () => void;
+}) {
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const creds = useApi(useCallback((t) => providerCredentialsApi.list(t), []));
+  const [provider, setProvider] = useState<ProviderName>('OPENAI');
+  const [apiKey, setApiKey] = useState('');
+  const [label, setLabel] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const byokProviders = creds.data?.byokProviders ?? ['OPENAI', 'ANTHROPIC', 'GOOGLE', 'COHERE', 'MISTRAL'];
+  const platformConfigured = new Set(creds.data?.platformConfigured ?? []);
+  const stored = new Map((creds.data?.credentials ?? []).map((c) => [c.provider, c]));
+
+  async function saveCredential() {
+    if (!accessToken || !apiKey.trim() || saving) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      await providerCredentialsApi.upsert(accessToken, {
+        provider,
+        apiKey: apiKey.trim(),
+        label: label.trim() || undefined,
+      });
+      setApiKey('');
+      setLabel('');
+      setMessage(`${provider} key saved (encrypted at rest).`);
+      creds.refetch();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof SmartRouteApiError ? err.message : 'Failed to save key');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeCredential(p: string) {
+    if (!accessToken || removing) return;
+    setRemoving(p);
+    setError('');
+    setMessage('');
+    try {
+      await providerCredentialsApi.remove(accessToken, p);
+      setMessage(`Removed ${p} BYOK key.`);
+      creds.refetch();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof SmartRouteApiError ? err.message : 'Failed to remove key');
+    } finally {
+      setRemoving(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-slate-400" />
+          <CardTitle>Bring your own keys (BYOK)</CardTitle>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-slate-400">
+          Store workspace-owned provider API keys (AES-encrypted). When set, routing prefers these
+          over platform env keys. Ollama stays local and does not need a key.
+        </p>
+
+        {creds.loading ? (
+          <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
+        ) : (
+          <div className="space-y-2">
+            {byokProviders.map((p) => {
+              const row = stored.get(p);
+              return (
+                <div
+                  key={p}
+                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-white">{p}</p>
+                    <p className="text-xs text-slate-500">
+                      {row
+                        ? `Workspace key ${row.keyPrefix}`
+                        : platformConfigured.has(p)
+                          ? 'Using platform env key'
+                          : 'Not configured'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {row ? (
+                      <>
+                        <Badge variant="success">BYOK</Badge>
+                        {canAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => removeCredential(p)}
+                            disabled={removing === p}
+                            className="rounded-md border border-slate-700 p-1.5 text-slate-400 hover:border-red-800 hover:text-red-300 disabled:opacity-50"
+                            title="Remove BYOK key"
+                          >
+                            {removing === p ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </>
+                    ) : platformConfigured.has(p) ? (
+                      <Badge variant="muted">platform</Badge>
+                    ) : (
+                      <Badge variant="warning">missing</Badge>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {canAdmin && (
+          <div className="grid gap-3 border-t border-slate-800 pt-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-400">Provider</label>
+              <select
+                value={provider}
+                onChange={(e) => setProvider(e.target.value as ProviderName)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+              >
+                {byokProviders.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-400">Label (optional)</label>
+              <input
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Production OpenAI"
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-medium text-slate-400">API key</label>
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="sk-…"
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="button"
+                onClick={saveCredential}
+                disabled={saving || !apiKey.trim()}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                Save encrypted key
+              </button>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p className="rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-3 py-2 text-sm text-emerald-300">
+            {message}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────
 export default function ProvidersPage() {
   const { canAdmin } = useWorkspaceRole();
@@ -194,6 +396,8 @@ export default function ProvidersPage() {
           Refresh
         </button>
       </div>
+
+      <ByokSection canAdmin={canAdmin} onChanged={() => health.refetch()} />
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

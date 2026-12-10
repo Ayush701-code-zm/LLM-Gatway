@@ -15,7 +15,7 @@ Auth (same as native gateway chat):
 
 Requires scope `chat:write`.
 
-Native SmartRoute chat remains at `POST /api/v1/chat` and `POST /api/v1/chat/stream`.
+Native SmartRoute chat remains at `POST /api/v1/chat` and `POST /api/v1/chat/stream`. Native chat also accepts `messages`, `tools`, `toolChoice`, and `images`.
 
 ## Drop-in client examples
 
@@ -30,8 +30,46 @@ client = OpenAI(
 )
 
 resp = client.chat.completions.create(
-    model="auto",  # or a seeded model id e.g. llama3.2:3b
+    model="auto",  # or a seeded model id e.g. gpt-4o-mini
     messages=[{"role": "user", "content": "What is 2+2?"}],
+)
+print(resp.choices[0].message.content)
+```
+
+### Tools (function calling)
+
+```python
+resp = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[{"role": "user", "content": "What's the weather in Paris?"}],
+    tools=[{
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "parameters": {
+                "type": "object",
+                "properties": {"city": {"type": "string"}},
+                "required": ["city"],
+            },
+        },
+    }],
+    tool_choice="auto",
+)
+print(resp.choices[0].message.tool_calls)
+```
+
+### Vision (`image_url` content parts)
+
+```python
+resp = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Describe this image"},
+            {"type": "image_url", "image_url": {"url": "https://example.com/cat.png"}},
+        ],
+    }],
 )
 print(resp.choices[0].message.content)
 ```
@@ -72,12 +110,26 @@ OpenAI clients ignore these; dashboards and curl can use them:
 | `X-Cost-Savings-USD` | Estimated savings |
 | `X-Routing-Strategy` | Routing strategy |
 | `X-Complexity-Level` | Complexity bucket |
+| `X-Tool-Calls` | `true` when the response includes tool calls |
+
+## Routing & cache behavior
+
+- Requests with `tools` only route to models with `supports_functions`.
+- Multimodal / `image_url` content only routes to models with `supports_vision`.
+- Semantic cache is skipped for tools and vision requests.
+- **OpenAI**: full tools + vision passthrough.
+- **Other providers**: text-only fallback (images noted as `[image attached]`); tools are not executed upstream.
 
 ## Playground
 
-Dashboard → **Playground** (`/playground`) calls this same `/v1/chat/completions` path with a workspace API key.
+Dashboard → **Playground** (`/playground`) calls this same `/v1/chat/completions` path with a workspace API key. It supports optional image URL and tools JSON.
 
-## Limits (v1)
+## Parity status
 
-- Text chat only (no tools / vision yet)
-- Multi-turn messages are flattened into a transcript for the internal gateway `ChatRequest`
+| Capability | Compat `/v1` | Native `/api/v1/chat` |
+|------------|--------------|------------------------|
+| Text chat | Yes | Yes |
+| Streaming | Yes | Yes |
+| Multi-turn `messages` | Yes | Yes |
+| Tools / function calling | Yes (OpenAI full) | Yes |
+| Vision `image_url` | Yes (OpenAI full) | Yes (`images[]` helper too) |

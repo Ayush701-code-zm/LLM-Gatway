@@ -8,6 +8,7 @@ import google.generativeai as genai
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.chat_messages import extract_text
 from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
@@ -22,23 +23,31 @@ MODEL_COSTS: dict[str, dict[str, float]] = {
 class GoogleProvider(LLMProvider):
     name = "GOOGLE"
 
-    def __init__(self) -> None:
-        key = settings.GOOGLE_GENERATIVE_AI_API_KEY
-        self._configured = is_real_secret(key)
-        if self._configured:
-            genai.configure(api_key=key)
+    def __init__(self, api_key: str | None = None) -> None:
+        key = api_key if is_real_secret(api_key) else (
+            settings.GOOGLE_GENERATIVE_AI_API_KEY
+            if is_real_secret(settings.GOOGLE_GENERATIVE_AI_API_KEY)
+            else None
+        )
+        self._api_key = key
+        self._configured = bool(key)
 
     @property
     def is_configured(self) -> bool:
         return self._configured
 
     def _assert_configured(self) -> None:
-        if not self._configured:
+        if not self._api_key:
             raise RuntimeError("Google AI API key not configured")
+        # Legacy SDK uses process-global configure; set before each call for BYOK.
+        genai.configure(api_key=self._api_key)
 
     def _build_model(self, request: LLMRequest):
         self._assert_configured()
-        system_instruction = next((m.content for m in request.messages if m.role == "system"), None)
+        system_instruction = next(
+            (extract_text(m.content) for m in request.messages if m.role == "system"),
+            None,
+        )
         generation_config: dict[str, object] = {}
         if request.max_tokens is not None:
             generation_config["max_output_tokens"] = request.max_tokens
@@ -57,11 +66,11 @@ class GoogleProvider(LLMProvider):
         history = [
             {
                 "role": "model" if m.role == "assistant" else "user",
-                "parts": [m.content],
+                "parts": [extract_text(m.content)],
             }
             for m in chat_messages[:-1]
         ]
-        last_message = chat_messages[-1].content if chat_messages else ""
+        last_message = extract_text(chat_messages[-1].content) if chat_messages else ""
         return history, last_message
 
     async def generate(self, request: LLMRequest) -> LLMResponse:

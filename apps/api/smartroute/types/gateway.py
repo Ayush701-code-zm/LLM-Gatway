@@ -20,8 +20,11 @@ class ApiKeyContext:
 
 @dataclass
 class LLMMessage:
-    role: Literal["system", "user", "assistant"]
-    content: str
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str | list[dict[str, Any]]
+    name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -31,6 +34,8 @@ class LLMRequest:
     max_tokens: int | None = None
     temperature: float | None = None
     stream: bool = False
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: Any | None = None
 
 
 @dataclass
@@ -43,6 +48,7 @@ class LLMResponse:
     model: str
     provider: str
     raw_response: Any | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -50,6 +56,7 @@ class LLMStreamChunk:
     content: str
     done: bool
     finish_reason: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -67,6 +74,8 @@ class RoutingContext:
     prompt: str
     requested_model: str
     stream: bool = False
+    require_tools: bool = False
+    require_vision: bool = False
 
 
 @dataclass

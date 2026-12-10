@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from smartroute.lib.chat_messages import build_llm_messages, request_has_tools, request_has_vision
 from smartroute.lib.openai_compat import (
     OpenAIChatCompletionRequest,
     OpenAIChatMessage,
@@ -22,8 +23,10 @@ def test_to_chat_request_simple_user_message() -> None:
         temperature=0.2,
     )
     chat = to_chat_request(body)
-    assert chat.message == "Hello"
-    assert chat.system_prompt == "Be brief."
+    assert chat.messages is not None and len(chat.messages) == 2
+    assert chat.messages[0].role == "system"
+    assert chat.messages[1].content == "Hello"
+    assert "Hello" in (chat.message or "")
     assert chat.model == "auto"
     assert chat.max_tokens == 64
     assert chat.temperature == 0.2
@@ -38,9 +41,42 @@ def test_to_chat_request_multi_turn_transcript() -> None:
         ]
     )
     chat = to_chat_request(body)
-    assert "User: Hi" in chat.message
-    assert "Assistant: Hello" in chat.message
-    assert "User: How are you?" in chat.message
+    assert chat.messages is not None and len(chat.messages) == 3
+    assert "Hi" in (chat.message or "")
+    assert "How are you?" in (chat.message or "")
+    llm = build_llm_messages(chat)
+    assert [m.role for m in llm] == ["user", "assistant", "user"]
+
+
+def test_to_chat_request_tools_and_vision() -> None:
+    body = OpenAIChatCompletionRequest(
+        model="gpt-4o-mini",
+        messages=[
+            OpenAIChatMessage(
+                role="user",
+                content=[
+                    {"type": "text", "text": "Describe"},
+                    {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+                ],
+            )
+        ],
+        tools=[
+            {
+                "type": "function",
+                "function": {
+                    "name": "lookup",
+                    "parameters": {"type": "object", "properties": {}},
+                },
+            }
+        ],
+        tool_choice="auto",
+    )
+    chat = to_chat_request(body)
+    assert request_has_tools(chat)
+    assert request_has_vision(chat)
+    assert chat.tool_choice == "auto"
+    llm = build_llm_messages(chat)
+    assert isinstance(llm[0].content, list)
 
 
 def test_to_openai_response_shape() -> None:
@@ -57,3 +93,23 @@ def test_to_openai_response_shape() -> None:
     assert out["choices"][0]["message"]["content"] == "Four"
     assert out["usage"]["total_tokens"] == 4
     assert completion_id(payload["requestId"]) == out["id"]
+
+
+def test_to_openai_response_tool_calls() -> None:
+    payload = {
+        "requestId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        "model": "gpt-4o-mini",
+        "message": "",
+        "finishReason": "stop",
+        "usage": {"inputTokens": 10, "outputTokens": 5, "totalTokens": 15},
+        "toolCalls": [
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }
+        ],
+    }
+    out = to_openai_response(payload, created=1)
+    assert out["choices"][0]["finish_reason"] == "tool_calls"
+    assert out["choices"][0]["message"]["tool_calls"][0]["id"] == "call_1"

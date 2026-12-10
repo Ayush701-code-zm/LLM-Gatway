@@ -690,6 +690,46 @@ export const workspaceApi = {
     apiFetch<RateLimitStatus>('/workspaces/current/rate-limits', { token }),
 };
 
+// ── BYOK provider credentials ─────────────────────────────────
+
+export interface ProviderCredentialRecord {
+  id: string;
+  provider: ProviderName;
+  keyPrefix: string;
+  label: string | null;
+  createdById: string | null;
+  lastValidatedAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface ProviderCredentialsPayload {
+  credentials: ProviderCredentialRecord[];
+  byokProviders: ProviderName[];
+  platformConfigured: string[];
+}
+
+export const providerCredentialsApi = {
+  list: (token: string) =>
+    apiFetch<ProviderCredentialsPayload>('/workspaces/current/provider-credentials', { token }),
+
+  upsert: (
+    token: string,
+    data: { provider: string; apiKey: string; label?: string },
+  ) =>
+    apiFetch<ProviderCredentialRecord>('/workspaces/current/provider-credentials', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+      token,
+    }),
+
+  remove: (token: string, provider: string) =>
+    apiFetch<{ message: string }>(`/workspaces/current/provider-credentials/${provider}`, {
+      method: 'DELETE',
+      token,
+    }),
+};
+
 // ── Team / Members ────────────────────────────────────────────
 
 export interface WorkspaceMemberRecord {
@@ -1126,8 +1166,11 @@ export const infraHealthApi = {
 // ── OpenAI-compatible Chat Completions (/v1) ─────────────────
 
 export interface OpenAIChatMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | Array<Record<string, unknown>> | null;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: Array<Record<string, unknown>>;
 }
 
 export interface OpenAIChatCompletion {
@@ -1137,7 +1180,11 @@ export interface OpenAIChatCompletion {
   model: string;
   choices: Array<{
     index: number;
-    message: { role: string; content: string };
+    message: {
+      role: string;
+      content: string | null;
+      tool_calls?: Array<Record<string, unknown>>;
+    };
     finish_reason: string | null;
   }>;
   usage: {
@@ -1180,6 +1227,8 @@ export const openaiCompatApi = {
       stream?: false;
       max_tokens?: number;
       temperature?: number;
+      tools?: Array<Record<string, unknown>>;
+      tool_choice?: string | Record<string, unknown>;
     },
   ): Promise<{ data: OpenAIChatCompletion; meta: OpenAICompatMeta }> {
     const res = await fetch(`${API_URL}/v1/chat/completions`, {
@@ -1209,8 +1258,16 @@ export const openaiCompatApi = {
       messages: OpenAIChatMessage[];
       max_tokens?: number;
       temperature?: number;
+      tools?: Array<Record<string, unknown>>;
+      tool_choice?: string | Record<string, unknown>;
     },
-  ): AsyncGenerator<{ content?: string; done?: boolean; error?: string; meta?: OpenAICompatMeta }> {
+  ): AsyncGenerator<{
+    content?: string;
+    toolCalls?: unknown;
+    done?: boolean;
+    error?: string;
+    meta?: OpenAICompatMeta;
+  }> {
     const res = await fetch(`${API_URL}/v1/chat/completions`, {
       method: 'POST',
       headers: {
@@ -1255,14 +1312,18 @@ export const openaiCompatApi = {
         try {
           const chunk = JSON.parse(payload) as {
             error?: { message?: string };
-            choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
+            choices?: Array<{
+              delta?: { content?: string; tool_calls?: unknown };
+              finish_reason?: string | null;
+            }>;
           };
           if (chunk.error?.message) {
             yield { error: chunk.error.message };
             return;
           }
-          const content = chunk.choices?.[0]?.delta?.content;
-          if (content) yield { content };
+          const delta = chunk.choices?.[0]?.delta;
+          if (delta?.content) yield { content: delta.content };
+          if (delta?.tool_calls) yield { toolCalls: delta.tool_calls };
         } catch {
           // ignore malformed SSE lines
         }

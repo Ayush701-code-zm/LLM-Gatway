@@ -9,6 +9,7 @@ import httpx
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.chat_messages import text_only_fallback
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
 
@@ -27,7 +28,7 @@ class OllamaProvider(LLMProvider):
         start = time.time()
         body = {
             "model": request.model,
-            "messages": [{"role": m.role, "content": m.content} for m in request.messages],
+            "messages": text_only_fallback(request.messages),
             "stream": False,
             "options": {
                 "num_predict": request.max_tokens or 2048,
@@ -57,7 +58,7 @@ class OllamaProvider(LLMProvider):
         start = time.time()
         body = {
             "model": request.model,
-            "messages": [{"role": m.role, "content": m.content} for m in request.messages],
+            "messages": text_only_fallback(request.messages),
             "stream": True,
             "options": {
                 "num_predict": request.max_tokens or 2048,

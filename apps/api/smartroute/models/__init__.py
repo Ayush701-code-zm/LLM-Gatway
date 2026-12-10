@@ -300,10 +300,39 @@ class Workspace(Base):
 
     members: Mapped[list[WorkspaceMember]] = relationship(back_populates="workspace")
     api_keys: Mapped[list[ApiKey]] = relationship(back_populates="workspace")
+    provider_credentials: Mapped[list[ProviderCredential]] = relationship(back_populates="workspace")
     budgets: Mapped[list[Budget]] = relationship(back_populates="workspace")
     audit_logs: Mapped[list[AuditLog]] = relationship(back_populates="workspace")
     notifications: Mapped[list[Notification]] = relationship(back_populates="workspace")
     rate_limits: Mapped[list[RateLimit]] = relationship(back_populates="workspace")
+
+
+class ProviderCredential(Base):
+    __tablename__ = "provider_credentials"
+    __table_args__ = (UniqueConstraint("workspace_id", "provider", name="provider_credentials_workspace_id_provider_key"),)
+
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        "workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    provider: Mapped[str] = mapped_column(ProviderNamePG)
+    encrypted_api_key: Mapped[str] = mapped_column("encrypted_api_key", Text)
+    key_prefix: Mapped[str] = mapped_column("key_prefix", String)
+    label: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_by_id: Mapped[str | None] = mapped_column("created_by_id", UUID(as_uuid=False), nullable=True)
+    last_validated_at: Mapped[datetime | None] = mapped_column(
+        "last_validated_at", DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column("created_at", DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        "updated_at",
+        DateTime(timezone=True),
+        server_default=func.now(),
+        default=func.now(),
+        onupdate=func.now(),
+    )
+
+    workspace: Mapped[Workspace] = relationship(back_populates="provider_credentials")
 
 
 class WorkspaceMember(Base):

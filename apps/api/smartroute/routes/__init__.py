@@ -13,6 +13,7 @@ from smartroute.routes.member import router as member_router
 from smartroute.routes.models import router as models_router
 from smartroute.routes.notifications import router as notifications_router
 from smartroute.routes.oauth import router as oauth_router
+from smartroute.routes.provider_credentials import router as provider_credentials_router
 from smartroute.routes.scim import scim_router, workspace_router as scim_workspace_router
 from smartroute.routes.sso import saml_router, workspace_router as sso_workspace_router
 from smartroute.routes.system import router as system_router
@@ -28,6 +29,7 @@ api_router.include_router(workspace_router)
 api_router.include_router(member_router)
 api_router.include_router(sso_workspace_router)
 api_router.include_router(scim_workspace_router)
+api_router.include_router(provider_credentials_router)
 api_router.include_router(analytics_router)
 api_router.include_router(webhooks_router)
 api_router.include_router(notifications_router)

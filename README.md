@@ -311,6 +311,7 @@ TAG=v0.1.3 make release-preflight
 | `POST` | `/api/v1/chat` | API Key | Blocking chat completion |
 | `POST` | `/api/v1/chat/stream` | API Key | SSE streaming chat |
 | `POST` | `/v1/chat/completions` | API Key | OpenAI-compatible chat (+ stream) |
+| `GET/PUT/DELETE` | `/api/v1/workspaces/current/provider-credentials` | JWT | BYOK provider keys |
 
 ### Analytics
 | Method | Endpoint | Description |

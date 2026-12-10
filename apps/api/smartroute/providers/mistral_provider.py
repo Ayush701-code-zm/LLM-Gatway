@@ -9,6 +9,7 @@ import httpx
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.chat_messages import text_only_fallback
 from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
@@ -25,8 +26,10 @@ class MistralProvider(LLMProvider):
     name = "MISTRAL"
     base_url = "https://api.mistral.ai/v1"
 
-    def __init__(self) -> None:
-        self._api_key = settings.MISTRAL_API_KEY if is_real_secret(settings.MISTRAL_API_KEY) else None
+    def __init__(self, api_key: str | None = None) -> None:
+        self._api_key = api_key if is_real_secret(api_key) else (
+            settings.MISTRAL_API_KEY if is_real_secret(settings.MISTRAL_API_KEY) else None
+        )
 
     @property
     def is_configured(self) -> bool:
@@ -47,7 +50,7 @@ class MistralProvider(LLMProvider):
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json={
                     "model": request.model,
-                    "messages": [{"role": m.role, "content": m.content} for m in request.messages],
+                    "messages": text_only_fallback(request.messages),
                     "max_tokens": request.max_tokens or 2048,
                     "temperature": request.temperature if request.temperature is not None else 0.7,
                     "stream": False,
@@ -87,7 +90,7 @@ class MistralProvider(LLMProvider):
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json={
                     "model": request.model,
-                    "messages": [{"role": m.role, "content": m.content} for m in request.messages],
+                    "messages": text_only_fallback(request.messages),
                     "max_tokens": request.max_tokens or 2048,
                     "temperature": request.temperature if request.temperature is not None else 0.7,
                     "stream": True,

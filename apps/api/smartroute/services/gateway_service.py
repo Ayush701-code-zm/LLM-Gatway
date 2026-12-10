@@ -16,9 +16,17 @@ from smartroute.engines.rate_limiter import rate_limiter_engine
 from smartroute.engines.routing_engine import routing_engine
 from smartroute.engines.semantic_cache import semantic_cache
 from smartroute.errors import AppError
+from smartroute.lib.chat_messages import (
+    build_llm_messages,
+    prompt_text_for_cache,
+    request_has_tools,
+    request_has_vision,
+)
 from smartroute.lib.gateway_metrics import gateway_metrics
 from smartroute.lib.request_coalescer import request_coalescer
 from smartroute.lib.token_estimator import estimate_tokens
+from smartroute.lib.crypto import decrypt_secret
+from smartroute.providers.factory import create_provider
 from smartroute.providers.registry import provider_registry
 from smartroute.queues import enqueue_analytics_event
 from smartroute.lib.constants import RETRY_CONFIG
@@ -54,6 +62,7 @@ class StreamDonePayload:
     usage: dict[str, int]
     cost: dict[str, float]
     routing: dict[str, Any]
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -90,7 +99,7 @@ class GatewayService:
             options.on_rate_limit(rate_limit_info)
 
         token_estimate = estimate_tokens(
-            [{"role": "user", "content": request.message}],
+            [{"role": "user", "content": self._prompt(request)}],
             "gpt-4o" if request.model == "auto" else request.model,
             request.max_tokens,
         )
@@ -98,15 +107,16 @@ class GatewayService:
         await budget_guard.check(workspace_id, 0, repo)
 
         workspace = await repo.get_workspace_routing_config(workspace_id)
+        cacheable = self._cacheable(request)
         cache_result = await semantic_cache.check(
-            request.message,
+            self._prompt(request),
             workspace_id,
-            workspace.semantic_cache_enabled,
+            workspace.semantic_cache_enabled and cacheable,
             repo,
             workspace.cache_threshold,
         )
 
-        if cache_result.hit and cache_result.response:
+        if cacheable and cache_result.hit and cache_result.response:
             latency_ms = int((time.time() - overall_start) * 1000)
             await repo.create_request(
                 {
@@ -116,7 +126,7 @@ class GatewayService:
                     "api_key_id": api_key.id,
                     "model_registry_id": None,
                     "status": "CACHED",
-                    "prompt": request.message,
+                    "prompt": self._prompt(request),
                     "system_prompt": request.system_prompt,
                     "requested_model": request.model,
                     "response": cache_result.response,
@@ -188,25 +198,34 @@ class GatewayService:
         routing_result = await routing_engine.route(
             RoutingContext(
                 workspace_id=workspace_id,
-                prompt=request.message,
+                prompt=self._prompt(request),
                 requested_model=request.model,
                 stream=request.stream,
+                require_tools=request_has_tools(request),
+                require_vision=request_has_vision(request),
             ),
             repo,
         )
 
-        execution = await request_coalescer.coalesce(
-            {
-                "workspace_id": workspace_id,
-                "model": routing_result.model_id,
-                "messages": [{"role": "user", "content": request.message}],
-                "temperature": request.temperature,
-                "max_tokens": request.max_tokens,
-            },
-            lambda: self._execute_with_retry_and_fallback(
+        async def _run_execution() -> dict[str, Any]:
+            return await self._execute_with_retry_and_fallback(
                 request, routing_result, workspace_id, request_id, trace_id, repo
-            ),
-        )
+            )
+
+        # Do not coalesce tools/vision — payloads are not text-identical.
+        if self._cacheable(request):
+            execution = await request_coalescer.coalesce(
+                {
+                    "workspace_id": workspace_id,
+                    "model": routing_result.model_id,
+                    "messages": [{"role": "user", "content": self._prompt(request)}],
+                    "temperature": request.temperature,
+                    "max_tokens": request.max_tokens,
+                },
+                _run_execution,
+            )
+        else:
+            execution = await _run_execution()
 
         response = execution["response"]
         fallback_used = execution["fallback_used"]
@@ -235,11 +254,11 @@ class GatewayService:
         # Await on the request session — concurrent create_task() corrupts asyncpg.
         await budget_guard.record_spend(workspace_id, actual_cost_usd, repo)
 
-        if not cache_result.hit and workspace.semantic_cache_enabled:
+        if cacheable and not cache_result.hit and workspace.semantic_cache_enabled:
             try:
                 await semantic_cache.store(
                     {
-                        "prompt": request.message,
+                        "prompt": self._prompt(request),
                         "response": response.content,
                         "model_id": model_used,
                         "provider": provider_used,
@@ -263,7 +282,7 @@ class GatewayService:
                 "api_key_id": api_key.id,
                 "model_registry_id": model_entry.id if model_entry else None,
                 "status": "COMPLETED",
-                "prompt": request.message,
+                "prompt": self._prompt(request),
                 "system_prompt": request.system_prompt,
                 "requested_model": request.model,
                 "response": response.content,
@@ -361,6 +380,7 @@ class GatewayService:
             fallback_used=fallback_used,
             retry_count=retry_count,
             finish_reason=response.finish_reason,
+            tool_calls=getattr(response, "tool_calls", None),
         )
 
     async def process_chat_stream(
@@ -381,7 +401,7 @@ class GatewayService:
             options.on_rate_limit(rate_limit_info)
 
         token_estimate = estimate_tokens(
-            [{"role": "user", "content": request.message}],
+            [{"role": "user", "content": self._prompt(request)}],
             "gpt-4o" if request.model == "auto" else request.model,
             request.max_tokens,
         )
@@ -389,15 +409,16 @@ class GatewayService:
         await budget_guard.check(workspace_id, 0, repo)
 
         workspace = await repo.get_workspace_routing_config(workspace_id)
+        cacheable = self._cacheable(request)
         cache_result = await semantic_cache.check(
-            request.message,
+            self._prompt(request),
             workspace_id,
-            workspace.semantic_cache_enabled,
+            workspace.semantic_cache_enabled and cacheable,
             repo,
             workspace.cache_threshold,
         )
 
-        if cache_result.hit and cache_result.response:
+        if cacheable and cache_result.hit and cache_result.response:
             latency_ms = int((time.time() - overall_start) * 1000)
             await self._emit_routing(
                 handlers,
@@ -419,7 +440,7 @@ class GatewayService:
                     "api_key_id": api_key.id,
                     "model_registry_id": None,
                     "status": "CACHED",
-                    "prompt": request.message,
+                    "prompt": self._prompt(request),
                     "system_prompt": request.system_prompt,
                     "requested_model": request.model,
                     "response": cache_result.response,
@@ -488,9 +509,11 @@ class GatewayService:
         routing_result = await routing_engine.route(
             RoutingContext(
                 workspace_id=workspace_id,
-                prompt=request.message,
+                prompt=self._prompt(request),
                 requested_model=request.model,
                 stream=True,
+                require_tools=request_has_tools(request),
+                require_vision=request_has_vision(request),
             ),
             repo,
         )
@@ -508,6 +531,7 @@ class GatewayService:
         execution = await self._execute_stream_with_retry_and_fallback(
             request,
             routing_result,
+            workspace_id,
             request_id,
             trace_id,
             handlers.on_delta,
@@ -540,11 +564,11 @@ class GatewayService:
         # Await on the request session — concurrent create_task() corrupts asyncpg.
         await budget_guard.record_spend(workspace_id, actual_cost_usd, repo)
 
-        if workspace.semantic_cache_enabled:
+        if cacheable and workspace.semantic_cache_enabled:
             try:
                 await semantic_cache.store(
                     {
-                        "prompt": request.message,
+                        "prompt": self._prompt(request),
                         "response": response.content,
                         "model_id": model_used,
                         "provider": provider_used,
@@ -568,7 +592,7 @@ class GatewayService:
                 "api_key_id": api_key.id,
                 "model_registry_id": model_entry.id if model_entry else None,
                 "status": "COMPLETED",
-                "prompt": request.message,
+                "prompt": self._prompt(request),
                 "system_prompt": request.system_prompt,
                 "requested_model": request.model,
                 "response": response.content,
@@ -655,12 +679,28 @@ class GatewayService:
                 "fallbackUsed": fallback_used,
                 "retryCount": retry_count,
             },
+            tool_calls=getattr(response, "tool_calls", None),
         )
+
+    async def _resolve_provider_client(
+        self,
+        provider_name: str,
+        workspace_id: str,
+        repo: GatewayRepository,
+    ):
+        encrypted = await repo.get_provider_credential_secret(workspace_id, provider_name)
+        if encrypted:
+            try:
+                return create_provider(provider_name, api_key=decrypt_secret(encrypted))
+            except Exception as exc:
+                logger.warn("byok_decrypt_failed", provider=provider_name, err=str(exc))
+        return provider_registry.get(provider_name)
 
     async def _execute_stream_with_retry_and_fallback(
         self,
         request: ChatRequest,
         routing: RoutingResult,
+        workspace_id: str,
         request_id: str,
         trace_id: str,
         on_delta: Callable[[str], Awaitable[None] | None],
@@ -698,7 +738,9 @@ class GatewayService:
                     if await circuit_breaker.is_open(provider_name, model):
                         raise RuntimeError(f"Circuit breaker OPEN for {provider_name}/{model}")
 
-                    provider_client = provider_registry.get(provider_name)
+                    provider_client = await self._resolve_provider_client(
+                        provider_name, workspace_id, repo
+                    )
                     llm_start = time.time()
                     messages = self._build_messages(request)
 
@@ -709,12 +751,8 @@ class GatewayService:
                                 await result
 
                     llm_response = await provider_client.stream(
-                        LLMRequest(
-                            model=model,
-                            messages=messages,
-                            max_tokens=request.max_tokens,
-                            temperature=request.temperature,
-                            stream=True,
+                        self._llm_request(
+                            request, model=model, messages=messages, stream=True
                         ),
                         chunk_handler,
                     )
@@ -843,16 +881,15 @@ class GatewayService:
                     if await circuit_breaker.is_open(provider_name, model):
                         raise RuntimeError(f"Circuit breaker OPEN for {provider_name}/{model}")
 
-                    provider_client = provider_registry.get(provider_name)
+                    provider_client = await self._resolve_provider_client(
+                        provider_name, workspace_id, repo
+                    )
                     llm_start = time.time()
                     messages = self._build_messages(request)
 
                     llm_response = await provider_client.generate(
-                        LLMRequest(
-                            model=model,
-                            messages=messages,
-                            max_tokens=request.max_tokens,
-                            temperature=request.temperature,
+                        self._llm_request(
+                            request, model=model, messages=messages, stream=False
                         )
                     )
 
@@ -931,12 +968,25 @@ class GatewayService:
             {"lastError": str(last_error) if last_error else None},
         )
 
+    def _prompt(self, request: ChatRequest) -> str:
+        return prompt_text_for_cache(request)
+
+    def _cacheable(self, request: ChatRequest) -> bool:
+        return not request_has_tools(request) and not request_has_vision(request)
+
     def _build_messages(self, request: ChatRequest) -> list[LLMMessage]:
-        messages: list[LLMMessage] = []
-        if request.system_prompt:
-            messages.append(LLMMessage(role="system", content=request.system_prompt))
-        messages.append(LLMMessage(role="user", content=request.message))
-        return messages
+        return build_llm_messages(request)
+
+    def _llm_request(self, request: ChatRequest, *, model: str, messages: list[LLMMessage], stream: bool) -> LLMRequest:
+        return LLMRequest(
+            model=model,
+            messages=messages,
+            max_tokens=request.max_tokens,
+            temperature=request.temperature,
+            stream=stream,
+            tools=request.tools,
+            tool_choice=request.tool_choice,
+        )
 
     def _is_non_retryable(self, err: Exception) -> bool:
         msg = str(err).lower()
@@ -956,7 +1006,7 @@ class GatewayService:
             await result
 
     def _build_response(self, **params: Any) -> dict[str, Any]:
-        return {
+        payload = {
             "requestId": params["request_id"],
             "traceId": params["trace_id"],
             "message": params["message"],
@@ -990,6 +1040,10 @@ class GatewayService:
             },
             "finishReason": params["finish_reason"],
         }
+        tool_calls = params.get("tool_calls")
+        if tool_calls:
+            payload["toolCalls"] = tool_calls
+        return payload
 
 
 gateway_service = GatewayService()

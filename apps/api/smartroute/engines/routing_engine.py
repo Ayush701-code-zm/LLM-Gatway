@@ -24,6 +24,8 @@ class RoutingEngine:
         allowed_providers = workspace.allowed_providers
 
         configured = {p.name for p in provider_registry.get_configured()}
+        byok = set(await repo.list_byok_providers(ctx.workspace_id))
+        configured |= byok
         if allowed_providers:
             route_providers = [p for p in allowed_providers if p in configured]
         else:
@@ -32,7 +34,7 @@ class RoutingEngine:
         if not route_providers:
             raise RuntimeError(
                 "No configured LLM providers available. "
-                "Set a real OPENAI/ANTHROPIC/GOOGLE key or run Ollama locally."
+                "Set a platform key, add a workspace BYOK key, or run Ollama locally."
             )
 
         complexity = classify_complexity(ctx.prompt)
@@ -42,10 +44,20 @@ class RoutingEngine:
         candidates = await repo.find_models_for_routing(
             route_providers,
             self._get_eligible_complexity_levels(complexity_level),  # type: ignore[arg-type]
+            require_tools=ctx.require_tools,
+            require_vision=ctx.require_vision,
         )
 
         if not candidates:
-            raise RuntimeError("No eligible models found for routing")
+            hints = []
+            if ctx.require_tools:
+                hints.append("supports_functions")
+            if ctx.require_vision:
+                hints.append("supports_vision")
+            raise RuntimeError(
+                "No eligible models found for routing"
+                + (f" (need {', '.join(hints)})" if hints else "")
+            )
 
         available: list[ModelRegistryRow] = []
         for model in candidates:

@@ -263,6 +263,7 @@ model Workspace {
 
   members          WorkspaceMember[]
   apiKeys          ApiKey[]
+  providerCredentials ProviderCredential[]
   requests         Request[]
   budgets          Budget[]
   budgetAlerts     BudgetAlert[]
@@ -276,6 +277,29 @@ model Workspace {
   @@index([slug])
   @@index([plan])
   @@map("workspaces")
+}
+
+// ===========================================================
+// BYOK — workspace-owned LLM provider credentials
+// ===========================================================
+
+model ProviderCredential {
+  id                   String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId          String       @map("workspace_id") @db.Uuid
+  provider             ProviderName
+  encryptedApiKey      String       @map("encrypted_api_key") @db.Text
+  keyPrefix            String       @map("key_prefix")
+  label                String?
+  createdById          String?      @map("created_by_id") @db.Uuid
+  lastValidatedAt      DateTime?    @map("last_validated_at")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, provider])
+  @@index([workspaceId])
+  @@map("provider_credentials")
 }
 
 model WorkspaceMember {

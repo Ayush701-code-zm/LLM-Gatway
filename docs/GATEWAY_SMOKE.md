@@ -15,9 +15,10 @@ For CI-safe smoke without LLM keys, use [`test-gateway-ci.sh`](../scripts/test-g
 | 5 | Duplicate `POST /chat` (cache) | OpenAI embeddings **or** Ollama `nomic-embed-text` |
 | 6 | `POST /chat/stream` (SSE) | Same as step 4 |
 | 7 | `POST /v1/chat/completions` | Same as step 4 (OpenAI-compatible) |
+| 7b | `POST /v1/chat/completions` tools + `image_url` | OpenAI (or other `supports_functions` + `supports_vision` model); otherwise skips with capability miss |
 | 8 | `GET /analytics/overview` | No |
 
-See also [`OPENAI_COMPAT.md`](./OPENAI_COMPAT.md) for SDK `baseURL` swap.
+See also [`OPENAI_COMPAT.md`](./OPENAI_COMPAT.md) for SDK `baseURL` swap, tools, and vision.
 
 ## Prerequisites
 

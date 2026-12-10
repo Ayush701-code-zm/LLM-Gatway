@@ -231,6 +231,70 @@ if [[ -z "$COMPAT_CONTENT" ]]; then
 fi
 pass "OpenAI-compatible completion returned content"
 
+# ── 7b. OpenAI-compat tools schema acceptance (optional live call) ─
+
+step "7b. OpenAI-compat tools + vision request shape"
+TOOLS_BODY=$(cat <<'EOF'
+{
+  "model": "auto",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {"type": "text", "text": "Smoke tools/vision shape check. Call get_status if available, else reply TOOLS_OK."},
+        {"type": "image_url", "image_url": {"url": "https://httpbin.org/image/png"}}
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_status",
+        "description": "Return gateway smoke status",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "ping": {"type": "string"}
+          }
+        }
+      }
+    }
+  ],
+  "tool_choice": "auto",
+  "max_tokens": 128
+}
+EOF
+)
+TOOLS_HTTP=$(curl -s -w "\n%{http_code}" -X POST "${API_URL}/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer ${API_KEY}" \
+  -d "${TOOLS_BODY}" \
+  --max-time 120 || echo -e "\n000")
+TOOLS_CODE=$(echo "$TOOLS_HTTP" | tail -n1)
+TOOLS_BODY_OUT=$(echo "$TOOLS_HTTP" | sed '$d')
+if [[ "$TOOLS_CODE" == "200" ]]; then
+  TOOLS_FINISH=$(echo "$TOOLS_BODY_OUT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('choices',[{}])[0].get('finish_reason',''))" 2>/dev/null || echo '')
+  TOOLS_HAS=$(echo "$TOOLS_BODY_OUT" | python3 -c "import sys,json; d=json.load(sys.stdin); m=d.get('choices',[{}])[0].get('message',{}); print('yes' if m.get('tool_calls') or m.get('content') else 'no')" 2>/dev/null || echo 'no')
+  echo "  finish_reason: ${TOOLS_FINISH}"
+  if [[ "$TOOLS_HAS" != "yes" ]]; then
+    echo "  Body: $(echo "$TOOLS_BODY_OUT" | head -c 400)"
+    fail "Tools/vision completion returned empty message"
+  fi
+  pass "Tools/vision completion returned content or tool_calls"
+elif [[ "$TOOLS_CODE" == "502" || "$TOOLS_CODE" == "503" || "$TOOLS_CODE" == "500" ]]; then
+  # Ollama-only / no vision+tools model configured — accept explicit capability miss
+  if echo "$TOOLS_BODY_OUT" | grep -qiE 'supports_functions|supports_vision|No eligible models|ALL_PROVIDERS_FAILED|No configured'; then
+    pass "Tools/vision skipped (no capable provider configured) — HTTP ${TOOLS_CODE}"
+  else
+    echo "  HTTP $TOOLS_CODE body: $(echo "$TOOLS_BODY_OUT" | head -c 400)"
+    fail "Tools/vision request failed unexpectedly (HTTP ${TOOLS_CODE})"
+  fi
+else
+  echo "  HTTP $TOOLS_CODE body: $(echo "$TOOLS_BODY_OUT" | head -c 400)"
+  fail "Tools/vision request failed (HTTP ${TOOLS_CODE})"
+fi
+
 # ── 8. Check analytics ────────────────────────────────────────
 
 step "8. Analytics overview"

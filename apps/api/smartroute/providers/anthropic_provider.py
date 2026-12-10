@@ -8,6 +8,7 @@ from anthropic import AsyncAnthropic
 
 from smartroute.config import settings
 from smartroute.config.logger import logger
+from smartroute.lib.chat_messages import extract_text, text_only_fallback
 from smartroute.lib.secrets import is_real_secret
 from smartroute.providers.interface import LLMProvider
 from smartroute.types.gateway import LLMMessage, LLMRequest, LLMResponse, LLMStreamChunk, ProviderHealthResult
@@ -23,8 +24,10 @@ MODEL_COSTS: dict[str, dict[str, float]] = {
 class AnthropicProvider(LLMProvider):
     name = "ANTHROPIC"
 
-    def __init__(self) -> None:
-        key = settings.ANTHROPIC_API_KEY if is_real_secret(settings.ANTHROPIC_API_KEY) else None
+    def __init__(self, api_key: str | None = None) -> None:
+        key = api_key if is_real_secret(api_key) else (
+            settings.ANTHROPIC_API_KEY if is_real_secret(settings.ANTHROPIC_API_KEY) else None
+        )
         self._client = AsyncAnthropic(api_key=key) if key else None
 
     @property
@@ -37,11 +40,13 @@ class AnthropicProvider(LLMProvider):
         return self._client
 
     def _split_messages(self, messages: list[LLMMessage]) -> tuple[str | None, list[dict[str, str]]]:
-        system_message = next((m.content for m in messages if m.role == "system"), None)
+        system_message = next(
+            (extract_text(m.content) for m in messages if m.role == "system"),
+            None,
+        )
         user_messages = [
-            {"role": m.role, "content": m.content}
-            for m in messages
-            if m.role != "system"
+            m for m in text_only_fallback([x for x in messages if x.role != "system"])
+            if m["role"] in ("user", "assistant")
         ]
         return system_message, user_messages
 

@@ -27,6 +27,8 @@ export default function PlaygroundPage() {
   const [model, setModel] = useState('auto');
   const [systemPrompt, setSystemPrompt] = useState('');
   const [message, setMessage] = useState('Explain semantic caching in one sentence.');
+  const [imageUrl, setImageUrl] = useState('');
+  const [toolsJson, setToolsJson] = useState('');
   const [temperature, setTemperature] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(512);
   const [stream, setStream] = useState(true);
@@ -90,22 +92,50 @@ export default function PlaygroundPage() {
     setOutput('');
     setMeta(null);
 
+    let tools: Array<Record<string, unknown>> | undefined;
+    if (toolsJson.trim()) {
+      try {
+        const parsed = JSON.parse(toolsJson) as unknown;
+        if (!Array.isArray(parsed)) {
+          setError('Tools must be a JSON array of OpenAI tool definitions');
+          setRunning(false);
+          return;
+        }
+        tools = parsed as Array<Record<string, unknown>>;
+      } catch {
+        setError('Invalid tools JSON');
+        setRunning(false);
+        return;
+      }
+    }
+
+    const userContent = imageUrl.trim()
+      ? [
+          { type: 'text', text: message.trim() },
+          { type: 'image_url', image_url: { url: imageUrl.trim() } },
+        ]
+      : message.trim();
+
     const messages = [
       ...(systemPrompt.trim()
         ? [{ role: 'system' as const, content: systemPrompt.trim() }]
         : []),
-      { role: 'user' as const, content: message.trim() },
+      { role: 'user' as const, content: userContent },
     ];
+
+    const body = {
+      model,
+      messages,
+      max_tokens: maxTokens,
+      temperature,
+      ...(tools ? { tools, tool_choice: 'auto' as const } : {}),
+    };
 
     try {
       if (stream) {
         let assembled = '';
-        for await (const chunk of openaiCompatApi.chatCompletionsStream(apiKey.trim(), {
-          model,
-          messages,
-          max_tokens: maxTokens,
-          temperature,
-        })) {
+        let toolCallsJson = '';
+        for await (const chunk of openaiCompatApi.chatCompletionsStream(apiKey.trim(), body)) {
           if (chunk.meta) setMeta(chunk.meta);
           if (chunk.error) {
             setError(chunk.error);
@@ -113,21 +143,30 @@ export default function PlaygroundPage() {
           }
           if (chunk.content) {
             assembled += chunk.content;
-            setOutput(assembled);
+            setOutput(assembled + (toolCallsJson ? `\n\n[tool_calls]\n${toolCallsJson}` : ''));
+          }
+          if (chunk.toolCalls) {
+            toolCallsJson = JSON.stringify(chunk.toolCalls, null, 2);
+            setOutput((assembled || '(no text)') + `\n\n[tool_calls]\n${toolCallsJson}`);
           }
         }
       } else {
-        const { data, meta: responseMeta } = await openaiCompatApi.chatCompletions(apiKey.trim(), {
-          model,
-          messages,
-          max_tokens: maxTokens,
-          temperature,
-        });
+        const { data, meta: responseMeta } = await openaiCompatApi.chatCompletions(
+          apiKey.trim(),
+          body,
+        );
         setMeta({
           ...responseMeta,
           model: responseMeta.model ?? data.model,
         });
-        setOutput(data.choices?.[0]?.message?.content ?? '');
+        const choice = data.choices?.[0]?.message;
+        const text = choice?.content ?? '';
+        const toolCalls = (choice as { tool_calls?: unknown } | undefined)?.tool_calls;
+        setOutput(
+          toolCalls
+            ? `${text || '(no text)'}\n\n[tool_calls]\n${JSON.stringify(toolCalls, null, 2)}`
+            : text,
+        );
       }
     } catch (err) {
       setError(err instanceof SmartRouteApiError ? err.message : 'Request failed');
@@ -266,6 +305,36 @@ export default function PlaygroundPage() {
                 rows={5}
                 className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
               />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-400">
+                Image URL (vision)
+              </label>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://… (optional)"
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-400">
+                Tools JSON (function calling)
+              </label>
+              <textarea
+                value={toolsJson}
+                onChange={(e) => setToolsJson(e.target.value)}
+                rows={6}
+                placeholder='[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]'
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Routes to models with <code className="text-slate-400">supports_functions</code> /
+                vision when set. OpenAI has full support; other providers flatten text.
+              </p>
             </div>
 
             <button

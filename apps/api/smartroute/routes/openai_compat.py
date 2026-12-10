@@ -198,6 +198,17 @@ async def _stream_completions(
                 )
                 if done.routing.get("model"):
                     model_holder["model"] = str(done.routing["model"])
+                if done.tool_calls:
+                    await queue.put(
+                        send(
+                            openai_stream_chunk(
+                                request_id=state.request_id,
+                                model=model_holder["model"],
+                                created=created,
+                                tool_calls=done.tool_calls,
+                            )
+                        )
+                    )
                 finish = done.finish_reason if done.finish_reason != "cache" else "stop"
                 await queue.put(
                     send(
