@@ -90,6 +90,8 @@ class GatewayRepository:
         *,
         require_tools: bool = False,
         require_vision: bool = False,
+        allowed_models: list[str] | None = None,
+        exact_model_id: str | None = None,
     ) -> list[ModelRegistryRow]:
         params: dict[str, Any] = {"complexity_levels": complexity_levels}
         provider_filter = ""
@@ -101,6 +103,13 @@ class GatewayRepository:
             capability_filter += " AND supports_functions = true"
         if require_vision:
             capability_filter += " AND supports_vision = true"
+        model_filter = ""
+        if exact_model_id and exact_model_id != "auto":
+            model_filter = " AND model_id = :exact_model_id"
+            params["exact_model_id"] = exact_model_id.split("/")[-1]
+        elif allowed_models:
+            model_filter = " AND model_id = ANY(:allowed_models)"
+            params["allowed_models"] = [m.split("/")[-1] for m in allowed_models]
 
         result = await self.session.execute(
             text(
@@ -113,6 +122,7 @@ class GatewayRepository:
                   AND complexity_min_level::text = ANY(:complexity_levels)
                   {provider_filter}
                   {capability_filter}
+                  {model_filter}
                 ORDER BY quality_tier ASC, input_cost_per_million ASC
                 """
             ),

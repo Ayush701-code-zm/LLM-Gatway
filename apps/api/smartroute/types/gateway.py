@@ -16,6 +16,12 @@ class ApiKeyContext:
     id: str
     workspace_id: str
     scopes: list[str]
+    rate_limit_rpm: int | None = None
+    rate_limit_tpm: int | None = None
+    allowed_models: list[str] | None = None
+    allowed_providers: list[str] | None = None
+    budget_limit_usd: float | None = None
+    metadata: dict[str, Any] | None = None
 
 
 @dataclass
@@ -76,6 +82,9 @@ class RoutingContext:
     stream: bool = False
     require_tools: bool = False
     require_vision: bool = False
+    # Virtual-key policy constraints (None = unrestricted)
+    allowed_providers: list[str] | None = None
+    allowed_models: list[str] | None = None
 
 
 @dataclass

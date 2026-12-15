@@ -10,6 +10,7 @@ from smartroute.redis_client import get_redis
 from smartroute.db.repository import GatewayRepository
 from smartroute.engines.circuit_breaker import circuit_breaker
 from smartroute.engines.complexity_classifier import ComplexityLevel, classify_complexity
+from smartroute.errors import AppError
 from smartroute.types.gateway import CandidateModel, ModelRegistryRow, RoutingContext, RoutingResult
 
 
@@ -31,7 +32,16 @@ class RoutingEngine:
         else:
             route_providers = sorted(configured)
 
+        if ctx.allowed_providers:
+            allowed = {p.upper() for p in ctx.allowed_providers}
+            route_providers = [p for p in route_providers if p.upper() in allowed]
+
         if not route_providers:
+            if ctx.allowed_providers:
+                raise AppError.key_policy_violated(
+                    "API key provider allowlist excludes all configured providers",
+                    {"allowedProviders": ctx.allowed_providers},
+                )
             raise RuntimeError(
                 "No configured LLM providers available. "
                 "Set a platform key, add a workspace BYOK key, or run Ollama locally."
@@ -46,6 +56,8 @@ class RoutingEngine:
             self._get_eligible_complexity_levels(complexity_level),  # type: ignore[arg-type]
             require_tools=ctx.require_tools,
             require_vision=ctx.require_vision,
+            allowed_models=ctx.allowed_models,
+            exact_model_id=ctx.requested_model if ctx.requested_model != "auto" else None,
         )
 
         if not candidates:
@@ -54,10 +66,18 @@ class RoutingEngine:
                 hints.append("supports_functions")
             if ctx.require_vision:
                 hints.append("supports_vision")
-            raise RuntimeError(
-                "No eligible models found for routing"
-                + (f" (need {', '.join(hints)})" if hints else "")
+            if ctx.allowed_models:
+                hints.append(f"models={','.join(ctx.allowed_models)}")
+            if ctx.allowed_providers:
+                hints.append(f"providers={','.join(ctx.allowed_providers)}")
+            if ctx.requested_model and ctx.requested_model != "auto":
+                hints.append(f"requested={ctx.requested_model}")
+            detail = "No eligible models found for routing" + (
+                f" (need {', '.join(hints)})" if hints else ""
             )
+            if ctx.allowed_models or ctx.allowed_providers:
+                raise AppError.key_policy_violated(detail)
+            raise RuntimeError(detail)
 
         available: list[ModelRegistryRow] = []
         for model in candidates:

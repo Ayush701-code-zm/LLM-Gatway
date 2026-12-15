@@ -16,7 +16,10 @@ For CI-safe smoke without LLM keys, use [`test-gateway-ci.sh`](../scripts/test-g
 | 6 | `POST /chat/stream` (SSE) | Same as step 4 |
 | 7 | `POST /v1/chat/completions` | Same as step 4 (OpenAI-compatible) |
 | 7b | `POST /v1/chat/completions` tools + `image_url` | OpenAI (or other `supports_functions` + `supports_vision` model); otherwise skips with capability miss |
+| 7c | Virtual key with impossible model allowlist | Expects policy block (`KEY_POLICY_VIOLATED`) |
 | 8 | `GET /analytics/overview` | No |
+
+See also [`VIRTUAL_KEYS.md`](./VIRTUAL_KEYS.md).
 
 See also [`OPENAI_COMPAT.md`](./OPENAI_COMPAT.md) for SDK `baseURL` swap, tools, and vision.
 

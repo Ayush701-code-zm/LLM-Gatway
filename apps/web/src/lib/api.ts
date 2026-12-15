@@ -519,22 +519,48 @@ export interface ApiKeyRecord {
   lastUsedAt: string | null;
   requestCount: string;
   createdAt: string;
-  createdBy: { name: string; email: string };
+  createdBy?: { name: string; email: string };
+  rateLimitRpm?: number | null;
+  rateLimitTpm?: number | null;
+  allowedModels?: string[];
+  allowedProviders?: string[];
+  budgetLimitUsd?: number | null;
+  metadata?: Record<string, string> | null;
+  spendUsd?: number;
 }
 
 export interface CreatedApiKey extends ApiKeyRecord {
   rawKey: string;
 }
 
+export type ApiKeyPolicyInput = {
+  name?: string;
+  scopes?: string[];
+  expiresAt?: string;
+  rateLimitRpm?: number | null;
+  rateLimitTpm?: number | null;
+  allowedModels?: string[];
+  allowedProviders?: string[];
+  budgetLimitUsd?: number | null;
+  metadata?: Record<string, string> | null;
+  clearRateLimitRpm?: boolean;
+  clearRateLimitTpm?: boolean;
+  clearBudgetLimit?: boolean;
+};
+
 export const apiKeysApi = {
   list: (token: string) => apiFetch<ApiKeyRecord[]>('/api-keys', { token }),
 
-  create: (
-    token: string,
-    data: { name: string; scopes?: string[]; expiresAt?: string },
-  ) =>
+  create: (token: string, data: ApiKeyPolicyInput & { name: string }) =>
     apiFetch<CreatedApiKey>('/api-keys', {
       method: 'POST',
+      body: JSON.stringify(data),
+      token,
+    }),
+
+  patch: (token: string, id: string, data: ApiKeyPolicyInput) =>
+    apiFetch<ApiKeyRecord>(`/api-keys/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(data),
       token,
     }),

@@ -345,6 +345,13 @@ model ApiKey {
   rateLimitRpm Int?        @map("rate_limit_rpm")
   rateLimitTpm Int?        @map("rate_limit_tpm")
 
+  // Virtual-key policy (empty allowlists = unrestricted)
+  allowedModels    String[] @default([]) @map("allowed_models")
+  allowedProviders String[] @default([]) @map("allowed_providers")
+  budgetLimitUsd   Float?   @map("budget_limit_usd")
+  // Arbitrary tags / labels for analytics (e.g. {"env":"prod","team":"search"})
+  metadata         Json?    @map("key_metadata")
+
   revokedAt   DateTime?    @map("revoked_at")
   revokedBy   String?      @map("revoked_by") @db.Uuid
   createdAt   DateTime     @default(now()) @map("created_at")

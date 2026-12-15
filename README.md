@@ -335,13 +335,16 @@ TAG=v0.1.3 make release-preflight
 | `GET` | `/api/v1/workspaces/current/rate-limits` | Live rate-limit consumption (Redis) |
 | `GET` | `/api/v1/workspaces/current/health` | Provider health status |
 
-### API Keys
+### API Keys (virtual keys + policy)
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/v1/api-keys` | List all keys |
-| `POST` | `/api/v1/api-keys` | Create key (returns raw key once) |
+| `GET` | `/api/v1/api-keys` | List keys (+ policy + spend) |
+| `POST` | `/api/v1/api-keys` | Create key (returns raw key once; optional allowlists/RPM/budget) |
+| `PATCH` | `/api/v1/api-keys/:id` | Update name / virtual-key policy |
 | `DELETE` | `/api/v1/api-keys/:id` | Revoke key |
-| `POST` | `/api/v1/api-keys/:id/rotate` | Rotate key |
+| `POST` | `/api/v1/api-keys/:id/rotate` | Rotate key (preserves policy) |
+
+See [`docs/VIRTUAL_KEYS.md`](docs/VIRTUAL_KEYS.md).
 
 ### Billing
 | Method | Endpoint | Description |

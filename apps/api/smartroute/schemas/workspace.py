@@ -86,6 +86,28 @@ class CreateApiKeyRequest(BaseModel):
     scopes: list[str] = Field(default_factory=lambda: ["chat:write", "analytics:read"])
     rate_limit_rpm: int | None = Field(default=None, alias="rateLimitRpm", ge=1)
     rate_limit_tpm: int | None = Field(default=None, alias="rateLimitTpm", ge=1)
+    allowed_models: list[str] | None = Field(default=None, alias="allowedModels")
+    allowed_providers: list[str] | None = Field(default=None, alias="allowedProviders")
+    budget_limit_usd: float | None = Field(default=None, alias="budgetLimitUsd", ge=0)
+    metadata: dict[str, str] | None = None
+
+    model_config = {"populate_by_name": True}
+
+
+class PatchApiKeyRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    scopes: list[str] | None = None
+    expires_at: datetime | None = Field(default=None, alias="expiresAt")
+    rate_limit_rpm: int | None = Field(default=None, alias="rateLimitRpm", ge=1)
+    rate_limit_tpm: int | None = Field(default=None, alias="rateLimitTpm", ge=1)
+    allowed_models: list[str] | None = Field(default=None, alias="allowedModels")
+    allowed_providers: list[str] | None = Field(default=None, alias="allowedProviders")
+    budget_limit_usd: float | None = Field(default=None, alias="budgetLimitUsd", ge=0)
+    metadata: dict[str, str] | None = None
+    # Explicit clears when client sends null via JSON — use clear flags for optional numbers
+    clear_rate_limit_rpm: bool = Field(default=False, alias="clearRateLimitRpm")
+    clear_rate_limit_tpm: bool = Field(default=False, alias="clearRateLimitTpm")
+    clear_budget_limit: bool = Field(default=False, alias="clearBudgetLimit")
 
     model_config = {"populate_by_name": True}
 

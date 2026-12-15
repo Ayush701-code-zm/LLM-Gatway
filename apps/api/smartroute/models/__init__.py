@@ -379,6 +379,14 @@ class ApiKey(Base):
     scopes: Mapped[list[str]] = mapped_column(ARRAY(String), default=["chat:write", "analytics:read"])
     rate_limit_rpm: Mapped[int | None] = mapped_column("rate_limit_rpm", Integer, nullable=True)
     rate_limit_tpm: Mapped[int | None] = mapped_column("rate_limit_tpm", Integer, nullable=True)
+    allowed_models: Mapped[list[str]] = mapped_column(
+        "allowed_models", ARRAY(String), default=list
+    )
+    allowed_providers: Mapped[list[str]] = mapped_column(
+        "allowed_providers", ARRAY(String), default=list
+    )
+    budget_limit_usd: Mapped[float | None] = mapped_column("budget_limit_usd", Float, nullable=True)
+    metadata_: Mapped[Any | None] = mapped_column("key_metadata", JSON, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column("revoked_at", DateTime(timezone=True), nullable=True)
     revoked_by: Mapped[str | None] = mapped_column("revoked_by", UUID(as_uuid=False), nullable=True)
     created_at: Mapped[datetime] = mapped_column("created_at", DateTime(timezone=True), server_default=func.now())

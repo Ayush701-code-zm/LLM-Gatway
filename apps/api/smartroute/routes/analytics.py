@@ -303,11 +303,9 @@ async def replay_request(
     if not api_key_record:
         raise AppError.bad_request("No active API key in this workspace. Create one to replay requests.")
 
-    api_key = ApiKeyContext(
-        id=api_key_record.id,
-        workspace_id=api_key_record.workspace_id,
-        scopes=list(api_key_record.scopes or []),
-    )
+    from smartroute.engines.key_policy import api_key_from_record
+
+    api_key = api_key_from_record(api_key_record)
     response = await gateway_service.process_chat(
         ChatRequest(
             message=original.prompt,

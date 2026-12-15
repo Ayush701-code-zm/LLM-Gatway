@@ -295,6 +295,46 @@ else
   fail "Tools/vision request failed (HTTP ${TOOLS_CODE})"
 fi
 
+# ── 7c. Virtual key policy rejection ───────────────────────────
+
+step "7c. Virtual key policy (blocked model)"
+# Create a constrained key via JWT, then ensure chat to a forbidden model is rejected.
+# Uses existing ACCESS_TOKEN from login step.
+VK_CREATE=$(curl -s -w "\n%{http_code}" -X POST "${BASE}/api-keys" \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"vk-smoke","allowedModels":["__never_exists_model__"],"allowedProviders":["OPENAI"]}' \
+  --max-time 30 || echo -e "\n000")
+VK_CODE=$(echo "$VK_CREATE" | tail -n1)
+VK_BODY=$(echo "$VK_CREATE" | sed '$d')
+if [[ "$VK_CODE" != "201" && "$VK_CODE" != "200" ]]; then
+  echo "  HTTP $VK_CODE body: $(echo "$VK_BODY" | head -c 300)"
+  fail "Failed to create virtual key for policy smoke"
+fi
+VK_RAW=$(echo "$VK_BODY" | python3 -c "import sys,json; d=json.load(sys.stdin); print((d.get('data') or d).get('rawKey',''))" 2>/dev/null || echo '')
+if [[ -z "$VK_RAW" ]]; then
+  echo "  Body: $(echo "$VK_BODY" | head -c 300)"
+  fail "Virtual key create response missing rawKey"
+fi
+VK_CHAT=$(curl -s -w "\n%{http_code}" -X POST "${API_URL}/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer ${VK_RAW}" \
+  -d '{"model":"auto","messages":[{"role":"user","content":"policy smoke"}]}' \
+  --max-time 60 || echo -e "\n000")
+VK_CHAT_CODE=$(echo "$VK_CHAT" | tail -n1)
+VK_CHAT_BODY=$(echo "$VK_CHAT" | sed '$d')
+if [[ "$VK_CHAT_CODE" == "403" || "$VK_CHAT_CODE" == "400" || "$VK_CHAT_CODE" == "502" ]]; then
+  if echo "$VK_CHAT_BODY" | grep -qiE 'KEY_POLICY_VIOLATED|policy|No eligible models|__never_exists_model__'; then
+    pass "Virtual key policy blocked routing as expected (HTTP ${VK_CHAT_CODE})"
+  else
+    echo "  HTTP $VK_CHAT_CODE body: $(echo "$VK_CHAT_BODY" | head -c 400)"
+    fail "Expected policy violation body"
+  fi
+else
+  echo "  HTTP $VK_CHAT_CODE body: $(echo "$VK_CHAT_BODY" | head -c 400)"
+  fail "Virtual key policy did not block request (HTTP ${VK_CHAT_CODE})"
+fi
+
 # ── 8. Check analytics ────────────────────────────────────────
 
 step "8. Analytics overview"

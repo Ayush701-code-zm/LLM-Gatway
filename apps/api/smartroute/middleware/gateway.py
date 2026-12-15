@@ -306,6 +306,8 @@ async def require_api_key(
     api_key.request_count = int(api_key.request_count or 0) + 1
     await db.flush()
 
-    context = ApiKeyContext(id=api_key.id, workspace_id=api_key.workspace_id, scopes=list(api_key.scopes or []))
+    from smartroute.engines.key_policy import api_key_from_record
+
+    context = api_key_from_record(api_key)
     request.state.api_key = context
     return context

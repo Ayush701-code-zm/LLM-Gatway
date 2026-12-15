@@ -60,6 +60,10 @@ class AppError(Exception):
         return cls(402, ERROR_CODES["BUDGET_EXCEEDED"], message)
 
     @classmethod
+    def key_policy_violated(cls, message: str, details: Any | None = None) -> AppError:
+        return cls(403, ERROR_CODES["KEY_POLICY_VIOLATED"], message, details)
+
+    @classmethod
     def provider_error(cls, message: str, details: Any | None = None) -> AppError:
         return cls(502, ERROR_CODES["PROVIDER_ERROR"], message, details)
 

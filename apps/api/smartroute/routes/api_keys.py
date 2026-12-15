@@ -17,7 +17,7 @@ from smartroute.middleware.auth import (
     require_auth,
     require_email_verified,
 )
-from smartroute.schemas.workspace import CreateApiKeyRequest
+from smartroute.schemas.workspace import CreateApiKeyRequest, PatchApiKeyRequest
 from smartroute.services.api_key_service import ApiKeyService
 
 router = APIRouter(prefix="/api-keys", tags=["api-keys"])
@@ -53,6 +53,20 @@ async def create_api_key(
         status.HTTP_201_CREATED,
         meta={"warning": "Store the rawKey securely. It will not be shown again."},
     )
+
+
+@router.patch(
+    "/{key_id}",
+    dependencies=[Depends(require_auth), Depends(load_workspace_role), Depends(can_write)],
+)
+async def patch_api_key(
+    key_id: str,
+    body: PatchApiKeyRequest,
+    user: Annotated[AuthPayload, Depends(require_auth)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    key = await ApiKeyService(db).patch(user.workspace_id, key_id, user.sub, body)
+    return _ok(key)
 
 
 @router.delete(

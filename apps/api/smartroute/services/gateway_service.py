@@ -12,6 +12,11 @@ from smartroute.config.metrics import llm_request_duration
 from smartroute.db.repository import GatewayRepository
 from smartroute.engines.budget_guard import budget_guard
 from smartroute.engines.circuit_breaker import circuit_breaker
+from smartroute.engines.key_policy import (
+    assert_model_allowed,
+    assert_requested_model_allowed,
+    key_policy_engine,
+)
 from smartroute.engines.rate_limiter import rate_limiter_engine
 from smartroute.engines.routing_engine import routing_engine
 from smartroute.engines.semantic_cache import semantic_cache
@@ -98,13 +103,18 @@ class GatewayService:
         if options.on_rate_limit:
             options.on_rate_limit(rate_limit_info)
 
+        await key_policy_engine.check_rate_limits(api_key)
+        assert_requested_model_allowed(api_key, request.model)
+
         token_estimate = estimate_tokens(
             [{"role": "user", "content": self._prompt(request)}],
             "gpt-4o" if request.model == "auto" else request.model,
             request.max_tokens,
         )
         await rate_limiter_engine.check_tokens(workspace_id, token_estimate.total_tokens, repo)
+        await key_policy_engine.check_token_limit(api_key, token_estimate.total_tokens)
         await budget_guard.check(workspace_id, 0, repo)
+        await key_policy_engine.check_budget(api_key, 0)
 
         workspace = await repo.get_workspace_routing_config(workspace_id)
         cacheable = self._cacheable(request)
@@ -203,8 +213,13 @@ class GatewayService:
                 stream=request.stream,
                 require_tools=request_has_tools(request),
                 require_vision=request_has_vision(request),
+                allowed_providers=api_key.allowed_providers,
+                allowed_models=api_key.allowed_models,
             ),
             repo,
+        )
+        assert_model_allowed(
+            api_key, provider=routing_result.provider, model_id=routing_result.model_id
         )
 
         async def _run_execution() -> dict[str, Any]:
@@ -253,6 +268,7 @@ class GatewayService:
         await budget_guard.check(workspace_id, actual_cost_usd, repo)
         # Await on the request session — concurrent create_task() corrupts asyncpg.
         await budget_guard.record_spend(workspace_id, actual_cost_usd, repo)
+        await key_policy_engine.record_spend(api_key, actual_cost_usd)
 
         if cacheable and not cache_result.hit and workspace.semantic_cache_enabled:
             try:
@@ -400,13 +416,18 @@ class GatewayService:
         if options.on_rate_limit:
             options.on_rate_limit(rate_limit_info)
 
+        await key_policy_engine.check_rate_limits(api_key)
+        assert_requested_model_allowed(api_key, request.model)
+
         token_estimate = estimate_tokens(
             [{"role": "user", "content": self._prompt(request)}],
             "gpt-4o" if request.model == "auto" else request.model,
             request.max_tokens,
         )
         await rate_limiter_engine.check_tokens(workspace_id, token_estimate.total_tokens, repo)
+        await key_policy_engine.check_token_limit(api_key, token_estimate.total_tokens)
         await budget_guard.check(workspace_id, 0, repo)
+        await key_policy_engine.check_budget(api_key, 0)
 
         workspace = await repo.get_workspace_routing_config(workspace_id)
         cacheable = self._cacheable(request)
@@ -514,8 +535,13 @@ class GatewayService:
                 stream=True,
                 require_tools=request_has_tools(request),
                 require_vision=request_has_vision(request),
+                allowed_providers=api_key.allowed_providers,
+                allowed_models=api_key.allowed_models,
             ),
             repo,
+        )
+        assert_model_allowed(
+            api_key, provider=routing_result.provider, model_id=routing_result.model_id
         )
 
         await self._emit_routing(
@@ -563,6 +589,7 @@ class GatewayService:
         await budget_guard.check(workspace_id, actual_cost_usd, repo)
         # Await on the request session — concurrent create_task() corrupts asyncpg.
         await budget_guard.record_spend(workspace_id, actual_cost_usd, repo)
+        await key_policy_engine.record_spend(api_key, actual_cost_usd)
 
         if cacheable and workspace.semantic_cache_enabled:
             try:
