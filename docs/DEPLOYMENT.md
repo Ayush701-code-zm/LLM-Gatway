@@ -30,7 +30,7 @@ REDIS_URL=redis://host:6379
 JWT_SECRET=<64+ char random string>
 JWT_EXPIRES_IN=15m
 
-# API / Web URLs (used in emails, OAuth redirects, Stripe)
+# API / Web URLs (used in emails, OAuth redirects, Razorpay)
 API_BASE_URL=https://api.yourdomain.com
 NEXT_PUBLIC_API_URL=https://api.yourdomain.com
 
@@ -46,10 +46,12 @@ SMTP_USER=...
 SMTP_PASS=...
 EMAIL_FROM=noreply@yourdomain.com
 
-# Optional: Stripe billing
-STRIPE_SECRET_KEY=...
-STRIPE_WEBHOOK_SECRET=...
-STRIPE_PRICE_PRO=...
+# Optional: Razorpay billing
+RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_KEY_SECRET=...
+RAZORPAY_WEBHOOK_SECRET=...
+RAZORPAY_PLAN_PRO=plan_...
+RAZORPAY_PLAN_ENTERPRISE=plan_...
 
 # Optional: Google OAuth
 GOOGLE_CLIENT_ID=...
@@ -66,7 +68,7 @@ Before your first production deploy, run these from the repo root (with producti
 ```bash
 make verify-prod-env   # DATABASE_URL, Redis, JWT secrets, encryption key, public URLs
 make verify-email      # SMTP — required for password reset & team invites
-make verify-stripe     # Stripe — required only if billing is enabled
+make verify-razorpay  # Razorpay — required only if billing is enabled
 ```
 
 Or run everything at once:
@@ -87,7 +89,7 @@ make email-smoke    # sends a test message into Mailhog
 Mailhog UI: http://localhost:8025 · SMTP: `localhost:1025`  
 Configure `.env` with `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `EMAIL_FROM=noreply@smartroute.dev` (no user/pass needed).
 
-See also [STRIPE_PRODUCTION.md](./STRIPE_PRODUCTION.md) and [NPM_PUBLISH.md](./NPM_PUBLISH.md). Production cutover: [PRODUCTION_CUTOVER.md](./PRODUCTION_CUTOVER.md).
+See also [RAZORPAY.md](./RAZORPAY.md) and [NPM_PUBLISH.md](./NPM_PUBLISH.md). Production cutover: [PRODUCTION_CUTOVER.md](./PRODUCTION_CUTOVER.md).
 
 ---
 
@@ -211,13 +213,13 @@ Configure your orchestrator to probe these before routing traffic.
 
 ---
 
-## Stripe Webhooks (optional)
+## Razorpay Webhooks (optional)
 
 If billing is enabled:
 
-1. Create a Stripe webhook pointing to `https://api.yourdomain.com/api/v1/billing/webhook`
-2. Subscribe to: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`
-3. Set `STRIPE_WEBHOOK_SECRET` from the Stripe dashboard
+1. Create a Razorpay webhook pointing to `https://api.yourdomain.com/api/v1/billing/webhook`
+2. Subscribe to: `subscription.activated`, `subscription.charged`, `subscription.cancelled`, `subscription.completed`, `subscription.halted`, `payment.failed`
+3. Set `RAZORPAY_WEBHOOK_SECRET` from the Razorpay dashboard
 
 ---
 

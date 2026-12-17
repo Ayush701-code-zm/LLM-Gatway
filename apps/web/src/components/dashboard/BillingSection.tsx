@@ -31,7 +31,7 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
   const [error, setError] = useState<string | null>(null);
 
   const currentPlan = status.data?.currentPlan ?? 'FREE';
-  const stripeReady = status.data?.stripeConfigured ?? false;
+  const razorpayReady = status.data?.razorpayConfigured ?? false;
 
   async function handleUpgrade(plan: 'PRO' | 'ENTERPRISE') {
     setError(null);
@@ -39,7 +39,7 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
     if (result?.url) {
       window.location.href = result.url;
     } else {
-      setError('Checkout failed. Is Stripe configured?');
+      setError('Checkout failed. Is Razorpay configured?');
     }
   }
 
@@ -79,13 +79,14 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
         {billingNotice === 'cancelled' && (
           <p className="text-sm text-slate-500">Checkout was cancelled.</p>
         )}
-        {!stripeReady && (
+        {!razorpayReady && (
           <div
-            data-testid="billing-stripe-not-configured"
+            data-testid="billing-razorpay-not-configured"
             className="rounded-lg border border-yellow-800/40 bg-yellow-900/20 px-3 py-2 text-sm text-yellow-300"
           >
-            Stripe is not configured. Set <code className="text-yellow-200">STRIPE_SECRET_KEY</code> and{' '}
-            <code className="text-yellow-200">STRIPE_PRICE_*</code> in your API env to enable upgrades.
+            Razorpay is not configured. Set <code className="text-yellow-200">RAZORPAY_KEY_ID</code>,{' '}
+            <code className="text-yellow-200">RAZORPAY_KEY_SECRET</code>, and{' '}
+            <code className="text-yellow-200">RAZORPAY_PLAN_*</code> in your API env to enable upgrades.
           </div>
         )}
         {error && <p className="text-sm text-red-400">{error}</p>}
@@ -95,7 +96,7 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
             const isCurrent = plan.id === currentPlan;
             const canUpgrade =
               isOwner &&
-              stripeReady &&
+              razorpayReady &&
               plan.id !== 'FREE' &&
               plan.id !== currentPlan &&
               (currentPlan === 'FREE' || (currentPlan === 'PRO' && plan.id === 'ENTERPRISE'));
@@ -109,8 +110,8 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
               >
                 <p className="font-semibold text-white">{plan.name}</p>
                 <p className="mt-1 text-2xl font-bold text-white">
-                  {plan.priceUsd === 0 ? 'Free' : `$${plan.priceUsd}`}
-                  {plan.priceUsd > 0 && <span className="text-sm font-normal text-slate-500">/mo</span>}
+                  {plan.priceInr === 0 ? 'Free' : `₹${plan.priceInr}`}
+                  {plan.priceInr > 0 && <span className="text-sm font-normal text-slate-500"> one-time</span>}
                 </p>
                 <ul className="mt-3 space-y-1 text-xs text-slate-400">
                   <li>{plan.limits.rpm} req/min</li>
@@ -128,7 +129,7 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
                     onClick={() => handleUpgrade(plan.id as 'PRO' | 'ENTERPRISE')}
                     data-testid={`billing-upgrade-${plan.id.toLowerCase()}`}
                   >
-                    {checkingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Upgrade'}
+                    {checkingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Pay'}
                   </Button>
                 )}
               </div>
@@ -136,7 +137,7 @@ export function BillingSection({ billingNotice }: { billingNotice?: string | nul
           })}
         </div>
 
-        {isOwner && stripeReady && status.data?.hasBillingAccount && (
+        {isOwner && razorpayReady && status.data?.hasBillingAccount && (
           <Button
             variant="outline"
             size="sm"

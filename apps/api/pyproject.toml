@@ -22,7 +22,6 @@ dependencies = [
     "openai>=1.57.0",
     "anthropic>=0.40.0",
     "google-generativeai>=0.8.0",
-    "stripe>=11.0.0",
     "prometheus-client>=0.21.0",
     "python-multipart>=0.0.17",
     "aiosmtplib>=3.0.0",

@@ -76,23 +76,23 @@ case "$MODE" in
   --email)
     "$ROOT/scripts/verify-email-env.sh"
     ;;
-  --stripe)
-    "$ROOT/scripts/verify-stripe-env.sh"
+  --razorpay|--stripe)
+    "$ROOT/scripts/verify-razorpay-env.sh"
     ;;
   --all)
     check_core
     echo ""
     "$ROOT/scripts/verify-email-env.sh"
     echo ""
-    "$ROOT/scripts/verify-stripe-env.sh"
+    "$ROOT/scripts/verify-razorpay-env.sh"
     ;;
   -h|--help)
-    echo "Usage: $0 [--core|--email|--stripe|--all]"
+    echo "Usage: $0 [--core|--email|--razorpay|--all]"
     exit 0
     ;;
   *)
     echo "Unknown option: $MODE"
-    echo "Usage: $0 [--core|--email|--stripe|--all]"
+    echo "Usage: $0 [--core|--email|--razorpay|--all]"
     exit 1
     ;;
 esac

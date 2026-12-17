@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Zap, TrendingDown, Shield, Activity, ArrowRight } from 'lucide-react';
+import { Zap, TrendingDown, Shield, Activity, ArrowRight, KeyRound, MessagesSquare } from 'lucide-react';
 
 const FEATURES = [
   {
@@ -21,6 +21,16 @@ const FEATURES = [
     icon: Activity,
     title: 'Full observability',
     description: 'Every request traced with cost, latency, cache hits, and provider health.',
+  },
+  {
+    icon: MessagesSquare,
+    title: 'OpenAI-compatible API',
+    description: 'Keep the OpenAI SDK. Point base URL at /v1 — chat, stream, tools, and vision.',
+  },
+  {
+    icon: KeyRound,
+    title: 'Your keys, your limits',
+    description: 'Bring provider keys per workspace, and cap each API key by model, rate, and spend.',
   },
 ];
 
@@ -63,8 +73,8 @@ export default function LandingPage() {
           Maximum savings.
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-400">
-          SmartRoute sits between your app and OpenAI, Anthropic, Google, Cohere, Mistral, and Ollama —
-          routing intelligently, caching semantically, and failing over automatically.
+          SmartRoute sits between your app and OpenAI, Anthropic, Google, Cohere, Mistral, and Ollama.
+          Same chat API your SDK already speaks, with routing, cache, failover, and per-key limits.
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
           <Link
@@ -86,7 +96,7 @@ export default function LandingPage() {
 
       {/* Features */}
       <section className="border-t border-slate-800/80 bg-slate-900/30 py-20">
-        <div className="mx-auto grid max-w-6xl gap-8 px-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mx-auto grid max-w-6xl gap-8 px-6 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, description }) => (
             <div key={title} className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
               <div className="mb-4 inline-flex rounded-lg bg-blue-900/40 p-2.5">

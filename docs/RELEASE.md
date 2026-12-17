@@ -80,4 +80,4 @@ git push origin main --tags
 
 - [NPM_PUBLISH.md](./NPM_PUBLISH.md) — npm token and troubleshooting
 - [GATEWAY_SMOKE.md](./GATEWAY_SMOKE.md) — optional LLM smoke after deploy
-- [STRIPE_STAGING.md](./STRIPE_STAGING.md) — billing validation before live cutover
+- [RAZORPAY.md](./RAZORPAY.md) — billing validation before live cutover

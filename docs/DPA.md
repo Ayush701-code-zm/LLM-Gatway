@@ -43,7 +43,7 @@ Processor shall not use Personal Data for advertising, profiling, or any purpose
 | Account data | Name, email, hashed password | Workspace admins, members |
 | Request content | Prompts, system prompts, LLM responses | End users of Controller's applications |
 | Usage metadata | Token counts, latency, cost, IP address | End users; API key operators |
-| Billing data | Stripe customer ID, plan tier | Billing contacts |
+| Billing data | Razorpay customer ID, plan tier | Billing contacts |
 
 Controller is responsible for ensuring a lawful basis exists for submitting Personal Data to the Service.
 

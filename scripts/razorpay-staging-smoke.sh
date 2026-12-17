@@ -12,13 +12,13 @@ fi
 
 STAGING_API_URL="${STAGING_API_URL%/}"
 
-echo "Stripe staging smoke test"
-echo "========================="
+echo "Razorpay staging smoke test"
+echo "==========================="
 echo "Target: $STAGING_API_URL"
 echo ""
 
-echo "→ Verifying Stripe env vars…"
-"$ROOT/scripts/verify-stripe-env.sh"
+echo "→ Verifying Razorpay env vars…"
+"$ROOT/scripts/verify-razorpay-env.sh"
 echo ""
 
 echo "→ GET /health"

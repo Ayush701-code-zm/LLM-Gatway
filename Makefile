@@ -11,8 +11,8 @@
 #
 .PHONY: help setup dev stop clean infra migrate seed test typecheck lint logs \
         load-smoke load-ramp load-spike load-soak smoke smoke-infra smoke-gateway \
-        test-gateway-ci sdk-smoke verify-prod-env verify-email verify-stripe \
-        stripe-staging-smoke email-smoke test-gateway release-preflight cutover-smoke \
+        test-gateway-ci sdk-smoke verify-prod-env verify-email verify-razorpay \
+        razorpay-staging-smoke email-smoke test-gateway release-preflight cutover-smoke \
         workers worker beat
 
 # ── Config ──────────────────────────────────────────────────────
@@ -44,8 +44,8 @@ help:
 	@echo "  make sdk-smoke    Build, test, and npm pack dry-run for @smartroute/sdk"
 	@echo "  make verify-prod-env  Check core production env vars"
 	@echo "  make verify-email     Check SMTP env vars for transactional email"
-	@echo "  make verify-stripe    Check Stripe billing env vars"
-	@echo "  make stripe-staging-smoke  Stripe + staging API smoke (needs STAGING_API_URL)"
+	@echo "  make verify-razorpay  Check Razorpay billing env vars"
+	@echo "  make razorpay-staging-smoke  Razorpay + staging API smoke (needs STAGING_API_URL)"
 	@echo "  make email-smoke      Send test email via Mailhog (start mailhog first)"
 	@echo "  make test-gateway     Full LLM gateway smoke (needs provider API keys)"
 	@echo "  make release-preflight  SDK smoke + optional tag version check (TAG=v0.1.2)"
@@ -208,13 +208,13 @@ verify-email:
 	@chmod +x scripts/verify-email-env.sh
 	@./scripts/verify-email-env.sh
 
-verify-stripe:
-	@chmod +x scripts/verify-stripe-env.sh
-	@./scripts/verify-stripe-env.sh
+verify-razorpay:
+	@chmod +x scripts/verify-razorpay-env.sh
+	@./scripts/verify-razorpay-env.sh
 
-stripe-staging-smoke:
-	@chmod +x scripts/stripe-staging-smoke.sh scripts/verify-stripe-env.sh
-	@./scripts/stripe-staging-smoke.sh
+razorpay-staging-smoke:
+	@chmod +x scripts/razorpay-staging-smoke.sh scripts/verify-razorpay-env.sh
+	@./scripts/razorpay-staging-smoke.sh
 
 email-smoke:
 	@chmod +x scripts/email-smoke.sh

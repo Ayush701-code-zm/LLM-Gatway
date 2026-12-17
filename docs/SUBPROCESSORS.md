@@ -36,9 +36,9 @@ Configured via `SMTP_*` environment variables. Disabled if not configured.
 
 | Sub-processor | Purpose | Data processed | Location |
 |---------------|---------|----------------|----------|
-| **Stripe, Inc.** | Subscription billing | Email, billing name, payment method (tokenized) | US / EU (Stripe data residency) |
+| **Razorpay Software Pvt. Ltd.** | Subscription billing | Email, billing name, payment method (tokenized) | India |
 
-Active only when `STRIPE_SECRET_KEY` is configured.
+Active only when `RAZORPAY_KEY_ID` is configured.
 
 ---
 

@@ -1032,13 +1032,13 @@ export const publicHealthApi = {
 export interface BillingPlan {
   id: string;
   name: string;
-  priceUsd: number;
+  priceInr: number;
   limits: { rpm: number; apiKeys: number; members: number };
 }
 
 export interface BillingStatus {
   currentPlan: string;
-  stripeConfigured: boolean;
+  razorpayConfigured: boolean;
   hasBillingAccount: boolean;
 }
 

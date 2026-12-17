@@ -267,7 +267,12 @@ class Workspace(Base):
     description: Mapped[str | None] = mapped_column(String, nullable=True)
     logo_url: Mapped[str | None] = mapped_column("logo_url", String, nullable=True)
     plan: Mapped[str] = mapped_column(PlanTierPG, default=PlanTier.FREE.value)
-    stripe_customer_id: Mapped[str | None] = mapped_column("stripe_customer_id", String, unique=True, nullable=True)
+    razorpay_customer_id: Mapped[str | None] = mapped_column(
+        "razorpay_customer_id", String, unique=True, nullable=True
+    )
+    razorpay_subscription_id: Mapped[str | None] = mapped_column(
+        "razorpay_subscription_id", String, unique=True, nullable=True
+    )
     is_active: Mapped[bool] = mapped_column("is_active", Boolean, default=True)
     default_routing_strategy: Mapped[str] = mapped_column(
         "default_routing_strategy", LoadBalancingStrategyPG, default=LoadBalancingStrategy.COST_OPTIMIZED.value
@@ -657,6 +662,8 @@ class SpendingAnalytic(Base):
     actual_cost_usd: Mapped[float] = mapped_column("actual_cost_usd", Float, default=0)
     baseline_cost_usd: Mapped[float] = mapped_column("baseline_cost_usd", Float, default=0)
     total_savings_usd: Mapped[float] = mapped_column("total_savings_usd", Float, default=0)
+    cache_savings_usd: Mapped[float] = mapped_column("cache_savings_usd", Float, default=0)
+    routing_savings_usd: Mapped[float] = mapped_column("routing_savings_usd", Float, default=0)
     avg_latency_ms: Mapped[float | None] = mapped_column("avg_latency_ms", Float, nullable=True)
     cache_hit_rate: Mapped[float | None] = mapped_column("cache_hit_rate", Float, nullable=True)
     error_rate: Mapped[float | None] = mapped_column("error_rate", Float, nullable=True)

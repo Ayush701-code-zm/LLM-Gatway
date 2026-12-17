@@ -8,7 +8,7 @@ Set these shell variables once:
 API="http://localhost:3001/api/v1"
 # After login, set:
 TOKEN="<your-access-token>"
-API_KEY="sr_<your-gateway-api-key>"
+API_KEY="sk-<your-gateway-api-key>"
 ```
 
 ---
@@ -57,7 +57,7 @@ curl -s -X POST "$API/auth/refresh" \
 curl -s -X POST "$API/api-keys" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name":"Production Key","permissions":["chat","embeddings"]}' | jq .
+  -d '{"name":"Production Key","scopes":["chat:write","analytics:read"]}' | jq .
 
 # Save the raw key — it is shown ONLY once:
 API_KEY=$(curl -s -X POST "$API/api-keys" \
@@ -92,35 +92,34 @@ curl -s -X POST "$API/api-keys/<key-id>/rotate" \
 ### Blocking (JSON) request
 ```bash
 curl -s -X POST "$API/chat" \
-  -H "x-api-key: $API_KEY" \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model":    "gpt-4o-mini",
-    "messages": [{"role":"user","content":"What is 2+2?"}],
+    "model": "auto",
+    "message": "What is 2+2?",
     "maxTokens": 100
   }' | jq .
 ```
 
-### Force a specific provider
+### Pin a model
 ```bash
 curl -s -X POST "$API/chat" \
-  -H "x-api-key: $API_KEY" \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model":    "claude-haiku-3-5",
-    "provider": "ANTHROPIC",
-    "messages": [{"role":"user","content":"Hello!"}]
+    "model": "gpt-4o-mini",
+    "message": "Hello!"
   }' | jq .
 ```
 
 ### Streaming (SSE) request
 ```bash
 curl -s -N -X POST "$API/chat/stream" \
-  -H "x-api-key: $API_KEY" \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model":    "gpt-4o-mini",
-    "messages": [{"role":"user","content":"Tell me a joke."}]
+    "model": "auto",
+    "message": "Tell me a joke."
   }'
 # SSE events:  data: {"type":"delta","content":"..."}
 #              data: {"type":"done","usage":{...}}
@@ -128,19 +127,52 @@ curl -s -N -X POST "$API/chat/stream" \
 
 ### Test semantic cache (send same request twice — second should be a cache hit)
 ```bash
-PAYLOAD='{"model":"gpt-4o-mini","messages":[{"role":"user","content":"What is the capital of France?"}]}'
+PAYLOAD='{"model":"auto","message":"What is the capital of France?"}'
 
 echo "--- First request (live) ---"
 curl -s -X POST "$API/chat" \
-  -H "x-api-key: $API_KEY" \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d "$PAYLOAD" | jq '{cached:.data.cached, provider:.data.provider, cost:.data.actualCostUsd}'
+  -d "$PAYLOAD" | jq '{cacheHit:.data.performance.cacheHit, provider:.data.provider, cost:.data.cost.actualUsd}'
 
 echo "--- Second request (should be cached) ---"
 curl -s -X POST "$API/chat" \
-  -H "x-api-key: $API_KEY" \
+  -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d "$PAYLOAD" | jq '{cached:.data.cached, provider:.data.provider, cost:.data.actualCostUsd}'
+  -d "$PAYLOAD" | jq '{cacheHit:.data.performance.cacheHit, provider:.data.provider, cost:.data.cost.actualUsd}'
+```
+
+### OpenAI-compatible chat (`base_url` …/v1)
+```bash
+curl -s -X POST "http://localhost:3001/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "auto",
+    "messages": [{"role":"user","content":"What is 2+2?"}]
+  }' | jq .
+```
+
+### Virtual key with a policy
+```bash
+curl -s -X POST "$API/api-keys" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Search service",
+    "allowedProviders": ["OPENAI","OLLAMA"],
+    "allowedModels": ["gpt-4o-mini"],
+    "rateLimitRpm": 30,
+    "budgetLimitUsd": 25
+  }' | jq .
+```
+
+### Workspace provider key (BYOK)
+```bash
+curl -s -X PUT "$API/workspaces/current/provider-credentials" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"provider":"OPENAI","apiKey":"sk-proj-...","label":"Prod"}' | jq .
 ```
 
 ---

@@ -31,7 +31,7 @@ export default function SubprocessorsPage() {
             <h2 className="text-lg font-semibold text-white">Optional services</h2>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-400">
               <li>SMTP provider (transactional email)</li>
-              <li>Stripe (billing, when configured)</li>
+              <li>Razorpay (billing, when configured)</li>
               <li>Google OAuth (sign-in, when configured)</li>
             </ul>
           </div>

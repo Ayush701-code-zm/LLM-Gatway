@@ -1,6 +1,6 @@
 # Production Cutover Checklist
 
-Complete this checklist when promoting from staging to **production**. Pair with [DEPLOYMENT.md](./DEPLOYMENT.md), [STRIPE_PRODUCTION.md](./STRIPE_PRODUCTION.md), and [SSO.md](./SSO.md).
+Complete this checklist when promoting from staging to **production**. Pair with [DEPLOYMENT.md](./DEPLOYMENT.md), [RAZORPAY.md](./RAZORPAY.md), and [SSO.md](./SSO.md).
 
 ## Automated preflight
 
@@ -14,18 +14,18 @@ make verify-prod-env
 make verify-email
 
 # Before enabling billing
-make verify-stripe
+make verify-razorpay
 
 # After deploy — HTTP smoke against live API
 PRODUCTION_API_URL=https://api.yourdomain.com ./scripts/production-cutover-smoke.sh
-PRODUCTION_API_URL=https://api.yourdomain.com ./scripts/production-cutover-smoke.sh --with-email --with-stripe
+PRODUCTION_API_URL=https://api.yourdomain.com ./scripts/production-cutover-smoke.sh --with-email --with-razorpay
 ```
 
 Optional GitHub Actions:
 
 | Workflow | When |
 |----------|------|
-| [staging-smoke.yml](../.github/workflows/staging-smoke.yml) | Validate staging Stripe + billing endpoints |
+| [staging-smoke.yml](../.github/workflows/staging-smoke.yml) | Validate staging Razorpay + billing endpoints |
 | [gateway-smoke.yml](../.github/workflows/gateway-smoke.yml) | Full LLM chat pipeline (manual dispatch) |
 
 ---
@@ -54,14 +54,14 @@ Optional GitHub Actions:
 - [ ] Confirm emails arrive (not spam folder)
 - [ ] Local dev parity: `make email-smoke` with Mailhog
 
-## 4. Stripe billing (live)
+## 4. Razorpay billing (live)
 
-- [ ] Follow [STRIPE_PRODUCTION.md](./STRIPE_PRODUCTION.md) sections 1–7
-- [ ] `sk_live_…` keys and live `price_…` IDs in secrets
-- [ ] Live webhook endpoint with **new** `whsec_…` (do not reuse test secret)
+- [ ] Follow [RAZORPAY.md](./RAZORPAY.md)
+- [ ] `rzp_live_…` key id, key secret, and live `plan_…` IDs in secrets
+- [ ] Live webhook endpoint with a new webhook secret (do not reuse the test secret)
 - [ ] Complete one real small subscription end-to-end
-- [ ] Customer Portal cancellation downgrades workspace to Free
-- [ ] Staging validation first: [STRIPE_STAGING.md](./STRIPE_STAGING.md)
+- [ ] Cancelling the subscription downgrades the workspace to Free
+- [ ] Staging validation first with test keys
 
 ## 5. Enterprise SSO (real IdP)
 
@@ -93,7 +93,7 @@ Optional GitHub Actions:
 - [ ] Prometheus scraping `/metrics`
 - [ ] Grafana dashboards provisioned
 - [ ] Alert on API 5xx rate, Celery queue depth, Redis errors
-- [ ] Stripe webhook delivery failures monitored
+- [ ] Razorpay webhook delivery failures monitored
 
 ## 9. SDK & release
 
@@ -106,7 +106,7 @@ Optional GitHub Actions:
 
 - [ ] Previous Docker image tags documented
 - [ ] Database migration rollback procedure documented
-- [ ] Stripe: revert to test keys in staging if checkout breaks
+- [ ] Razorpay: revert to test keys in staging if checkout breaks
 - [ ] IdP: disable SSO in workspace settings without deleting config
 
 ---
@@ -114,6 +114,6 @@ Optional GitHub Actions:
 ## Post-cutover (first 24 hours)
 
 - [ ] Monitor error rates for 15 minutes after deploy, then at +1h and +24h
-- [ ] Run `./scripts/production-cutover-smoke.sh --with-stripe` if billing enabled
+- [ ] Run `./scripts/production-cutover-smoke.sh --with-razorpay` if billing enabled
 - [ ] Confirm no budget/anomaly alert storms
 - [ ] Support team has runbook links (this doc + DEPLOYMENT troubleshooting)

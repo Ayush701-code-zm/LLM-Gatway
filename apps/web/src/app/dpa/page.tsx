@@ -32,7 +32,7 @@ export default function DpaPage() {
           <p>
             See the{' '}
             <Link href="/subprocessors" className="text-blue-400 hover:text-blue-300">Subprocessor List</Link>{' '}
-            for LLM providers, infrastructure, and optional services (Stripe, Google OAuth, SMTP).
+            for LLM providers, infrastructure, and optional services (Razorpay, Google OAuth, SMTP).
           </p>
           <p className="text-slate-500">
             Full template: <code className="text-slate-400">docs/DPA.md</code> in the repository.

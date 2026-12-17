@@ -74,6 +74,16 @@ async def admin_workspaces(
         .offset(skip)
         .limit(limit)
     )
+    workspaces = result.scalars().all()
+    workspace_ids = [w.id for w in workspaces]
+    request_counts: dict[str, int] = {}
+    if workspace_ids:
+        counted = await db.execute(
+            select(GatewayRequest.workspace_id, func.count())
+            .where(GatewayRequest.workspace_id.in_(workspace_ids))
+            .group_by(GatewayRequest.workspace_id)
+        )
+        request_counts = {row[0]: int(row[1]) for row in counted.all()}
     data = [
         {
             "id": w.id,
@@ -82,9 +92,9 @@ async def admin_workspaces(
             "plan": w.plan,
             "isActive": w.is_active,
             "createdAt": w.created_at.isoformat() if w.created_at else None,
-            "_count": {"members": len(w.members), "requests": 0},
+            "_count": {"members": len(w.members), "requests": request_counts.get(w.id, 0)},
         }
-        for w in result.scalars().all()
+        for w in workspaces
     ]
     total = total or 0
     return _ok(

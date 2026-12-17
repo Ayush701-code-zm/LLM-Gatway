@@ -16,13 +16,13 @@ test.describe('Billing', () => {
     await page.goto('/settings');
     await expect(page.getByText('Billing & Plans')).toBeVisible();
     await expect(page.getByText('free plan')).toBeVisible();
-    await expect(page.getByText('$49/mo')).toBeVisible();
-    await expect(page.getByText('$499')).toBeVisible();
+    await expect(page.getByText('₹49')).toBeVisible();
+    await expect(page.getByText('₹499')).toBeVisible();
   });
 
-  test('shows Stripe setup notice when billing is not configured', async ({ page }) => {
+  test('shows Razorpay setup notice when billing is not configured', async ({ page }) => {
     await page.goto('/settings');
-    await expect(page.getByTestId('billing-stripe-not-configured')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('billing-razorpay-not-configured')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('billing-upgrade-pro')).not.toBeVisible();
   });
 
@@ -31,14 +31,14 @@ test.describe('Billing', () => {
     await expect(page.getByTestId('billing-success-notice')).toBeVisible({ timeout: 10_000 });
   });
 
-  test('upgrade button redirects to Stripe Checkout when configured', async ({ page }) => {
+  test('upgrade button redirects to Razorpay when configured', async ({ page }) => {
     await page.route('**/api/v1/billing/status', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { currentPlan: 'FREE', stripeConfigured: true, hasBillingAccount: false },
+          data: { currentPlan: 'FREE', razorpayConfigured: true, hasBillingAccount: false },
         }),
       });
     });
@@ -49,7 +49,7 @@ test.describe('Billing', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { url: 'https://checkout.stripe.com/c/pay/e2e-test-session', sessionId: 'cs_e2e_test' },
+          data: { url: 'https://rzp.io/i/e2e-test-subscription', sessionId: 'sub_e2e_test' },
         }),
       });
     });
@@ -58,19 +58,19 @@ test.describe('Billing', () => {
     await expect(page.getByTestId('billing-upgrade-pro')).toBeVisible({ timeout: 10_000 });
 
     await Promise.all([
-      page.waitForURL(/checkout\.stripe\.com/),
+      page.waitForURL(/rzp\.io/),
       page.getByTestId('billing-upgrade-pro').click(),
     ]);
   });
 
-  test('manage subscription redirects to Stripe portal when configured', async ({ page }) => {
+  test('manage subscription redirects to Razorpay when configured', async ({ page }) => {
     await page.route('**/api/v1/billing/status', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { currentPlan: 'PRO', stripeConfigured: true, hasBillingAccount: true },
+          data: { currentPlan: 'PRO', razorpayConfigured: true, hasBillingAccount: true },
         }),
       });
     });
@@ -81,7 +81,7 @@ test.describe('Billing', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { url: 'https://billing.stripe.com/p/session/e2e-test-portal' },
+          data: { url: 'https://rzp.io/i/e2e-test-portal' },
         }),
       });
     });
@@ -90,7 +90,7 @@ test.describe('Billing', () => {
     await expect(page.getByTestId('billing-manage-subscription')).toBeVisible({ timeout: 10_000 });
 
     await Promise.all([
-      page.waitForURL(/billing\.stripe\.com/),
+      page.waitForURL(/rzp\.io/),
       page.getByTestId('billing-manage-subscription').click(),
     ]);
   });

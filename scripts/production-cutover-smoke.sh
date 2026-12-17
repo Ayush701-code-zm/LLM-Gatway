@@ -2,20 +2,20 @@
 # Post-deploy production cutover validation.
 # Usage:
 #   source .env && PRODUCTION_API_URL=https://api.yourdomain.com ./scripts/production-cutover-smoke.sh
-#   ./scripts/production-cutover-smoke.sh --with-email --with-stripe
+#   ./scripts/production-cutover-smoke.sh --with-email --with-razorpay
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PRODUCTION_API_URL="${PRODUCTION_API_URL:-${API_BASE_URL:-}}"
 WITH_EMAIL=0
-WITH_STRIPE=0
+WITH_RAZORPAY=0
 
 for arg in "$@"; do
   case "$arg" in
     --with-email)  WITH_EMAIL=1 ;;
-    --with-stripe) WITH_STRIPE=1 ;;
+    --with-razorpay|--with-stripe) WITH_RAZORPAY=1 ;;
     -h|--help)
-      echo "Usage: $0 [--with-email] [--with-stripe]"
+      echo "Usage: $0 [--with-email] [--with-razorpay]"
       exit 0
       ;;
   esac
@@ -43,9 +43,9 @@ if [[ "$WITH_EMAIL" -eq 1 ]]; then
   echo ""
 fi
 
-if [[ "$WITH_STRIPE" -eq 1 ]]; then
-  echo "→ Stripe env preflight…"
-  "$ROOT/scripts/verify-stripe-env.sh"
+if [[ "$WITH_RAZORPAY" -eq 1 ]]; then
+  echo "→ Razorpay env preflight…"
+  "$ROOT/scripts/verify-razorpay-env.sh"
   echo ""
 fi
 

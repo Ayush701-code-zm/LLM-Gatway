@@ -60,7 +60,7 @@ function formFromKey(key: ApiKeyRecord): PolicyFormState {
   };
 }
 
-function formToPayload(form: PolicyFormState, *, isPatch: boolean): ApiKeyPolicyInput & { name: string } {
+function formToPayload(form: PolicyFormState, isPatch: boolean): ApiKeyPolicyInput & { name: string } {
   const models = form.allowedModels
     .split(/[,\n]/)
     .map((s) => s.trim())
@@ -448,7 +448,7 @@ export default function ApiKeysPage() {
   );
 
   async function handleCreate(form: PolicyFormState) {
-    const result = await createMutation.mutate(formToPayload(form, isPatch: false));
+    const result = await createMutation.mutate(formToPayload(form, false));
     if (result) {
       setNewKey(result as CreatedApiKey);
       keys.refetch();
@@ -457,7 +457,7 @@ export default function ApiKeysPage() {
 
   async function handlePatch(form: PolicyFormState) {
     if (!editKey) return;
-    await patchMutation.mutate({ id: editKey.id, data: formToPayload(form, isPatch: true) });
+    await patchMutation.mutate({ id: editKey.id, data: formToPayload(form, true) });
     keys.refetch();
   }
 

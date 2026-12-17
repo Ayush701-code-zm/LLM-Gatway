@@ -10,8 +10,8 @@ on:
 
 # Optional job — requires repo secrets. Skips gracefully when not configured.
 jobs:
-  stripe-staging:
-    name: Stripe Staging Smoke
+  razorpay-staging:
+    name: Razorpay Staging Smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,23 +25,24 @@ jobs:
             echo "STAGING_API_URL not set — skipping staging smoke."
             exit 0
           fi
-          if [[ -z "${{ secrets.STRIPE_SECRET_KEY }}" ]]; then
+          if [[ -z "${{ secrets.RAZORPAY_KEY_ID }}" ]]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "STRIPE_SECRET_KEY not set — skipping staging smoke."
+            echo "RAZORPAY_KEY_ID not set — skipping staging smoke."
             exit 0
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
-      - name: Stripe staging smoke
+      - name: Razorpay staging smoke
         if: steps.config.outputs.configured == 'true'
         env:
-          STAGING_API_URL:          ${{ inputs.staging_api_url || secrets.STAGING_API_URL }}
-          STRIPE_SECRET_KEY:        ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_WEBHOOK_SECRET:    ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          STRIPE_PRICE_PRO:         ${{ secrets.STRIPE_PRICE_PRO }}
-          STRIPE_PRICE_ENTERPRISE:  ${{ secrets.STRIPE_PRICE_ENTERPRISE }}
-          API_BASE_URL:             ${{ inputs.staging_api_url || secrets.STAGING_API_URL }}
+          STAGING_API_URL:             ${{ inputs.staging_api_url || secrets.STAGING_API_URL }}
+          RAZORPAY_KEY_ID:             ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET:         ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET:     ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          RAZORPAY_PLAN_PRO:           ${{ secrets.RAZORPAY_PLAN_PRO }}
+          RAZORPAY_PLAN_ENTERPRISE:    ${{ secrets.RAZORPAY_PLAN_ENTERPRISE }}
+          API_BASE_URL:                ${{ inputs.staging_api_url || secrets.STAGING_API_URL }}
         run: |
-          chmod +x scripts/stripe-staging-smoke.sh scripts/verify-stripe-env.sh
-          ./scripts/stripe-staging-smoke.sh
+          chmod +x scripts/razorpay-staging-smoke.sh scripts/verify-razorpay-env.sh
+          ./scripts/razorpay-staging-smoke.sh

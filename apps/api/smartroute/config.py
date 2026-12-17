@@ -65,10 +65,11 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = "text-embedding-3-small"
     MAX_INFLIGHT_REQUESTS: int = 500
 
-    STRIPE_SECRET_KEY: str | None = None
-    STRIPE_WEBHOOK_SECRET: str | None = None
-    STRIPE_PRICE_PRO: str | None = None
-    STRIPE_PRICE_ENTERPRISE: str | None = None
+    RAZORPAY_KEY_ID: str | None = None
+    RAZORPAY_KEY_SECRET: str | None = None
+    RAZORPAY_WEBHOOK_SECRET: str | None = None
+    RAZORPAY_PLAN_PRO: str | None = None
+    RAZORPAY_PLAN_ENTERPRISE: str | None = None
 
     SAML_E2E_BYPASS: bool = False
 

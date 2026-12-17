@@ -4,6 +4,8 @@
 
 SmartRoute AI is a self-hosted API gateway that sits in front of your LLM providers (OpenAI, Anthropic, Google Gemini, Cohere, Mistral, Ollama) and adds intelligent routing, semantic caching, budget management, rate limiting, circuit breaking, and full observability — all in one stack.
 
+Point an OpenAI client at `/v1`, or call the native chat API. Workspace keys (BYOK), a Playground, and per-key policies ship with the dashboard.
+
 ## Links
 
 - **Portfolio**: https://portfolio-website-master-wxeo.vercel.app/
@@ -93,11 +95,17 @@ Client App
 - **Prometheus metrics**: request rate, latency histograms, cost, savings, cache hit-rate, circuit breaker state, provider availability, queue depths, active connections
 - **Grafana dashboard** — 14 pre-built panels, auto-provisioned
 - **Request tracing** — every request gets a `requestId` + `traceId` header; full trace stored in DB
-- **Structured logging** (Pino) — JSON logs with severity, context, and performance timings
+- **Structured logging** (structlog, JSON) — severity, context, and timings
+
+### Developer API
+- **OpenAI-compatible chat** — `POST /v1/chat/completions`, including stream, tools, and image content on OpenAI. See [`docs/OPENAI_COMPAT.md`](docs/OPENAI_COMPAT.md)
+- **Playground** — dashboard page that calls the same `/v1` endpoint with a workspace key
+- **Native chat** — `POST /api/v1/chat` and `POST /api/v1/chat/stream` (`message`, or full `messages` / `tools` / `images`)
+- **BYOK** — workspace provider credentials, encrypted at rest, used ahead of platform env keys. See [`docs/BYOK.md`](docs/BYOK.md)
 
 ### Multi-Tenancy
 - **Workspaces** with members and roles (OWNER, ADMIN, MEMBER, VIEWER)
-- **Per-workspace API keys** with scoped permissions and rotation
+- **Virtual API keys** — scopes, rotation, and optional per-key model/provider allowlists, RPM/TPM, and a USD spend cap. See [`docs/VIRTUAL_KEYS.md`](docs/VIRTUAL_KEYS.md)
 - **Per-workspace budgets** with period tracking (daily/weekly/monthly/annual)
 - **Per-workspace rate limit overrides** (or use plan defaults)
 
@@ -150,22 +158,26 @@ LLM Gatway/
 │   ├── sdk-publish-smoke.sh    # SDK build, test, npm pack dry-run
 │   ├── docker-compose-smoke.sh # compose config + healthcheck validation
 │   ├── verify-nginx-config.sh  # nginx.conf syntax check
-│   ├── verify-production-env.sh # core prod env preflight (--email, --stripe, --all)
+│   ├── verify-production-env.sh # core prod env preflight (--email, --razorpay, --all)
 │   ├── verify-email-env.sh     # SMTP vars for transactional email
-│   ├── verify-stripe-env.sh    # Stripe billing env vars
+│   ├── verify-razorpay-env.sh  # Razorpay billing env vars
 │   ├── email-smoke.sh          # Mailhog SMTP delivery smoke
 │   ├── release-preflight.sh    # tag ↔ SDK version + publish smoke
 │   ├── production-cutover-smoke.sh # post-deploy HTTP validation
 │   ├── test-gateway.sh         # full smoke (login → API key → chat → cache)
-│   └── stripe-staging-smoke.sh # staging health + billing checks
+│   └── razorpay-staging-smoke.sh # staging health + billing checks
 ├── docs/
+│   ├── STATUS.md               # where each capability lives (API, UI, doc)
+│   ├── OPENAI_COMPAT.md        # /v1 chat completions + playground
+│   ├── BYOK.md                 # workspace provider keys
+│   ├── VIRTUAL_KEYS.md         # per-key policy
 │   ├── DEPLOYMENT.md           # production runbook
-│   ├── PRODUCTION_CUTOVER.md   # go-live checklist (Stripe, IdP, deploy)
+│   ├── PRODUCTION_CUTOVER.md   # go-live checklist (Razorpay, IdP, deploy)
 │   ├── RELEASE.md              # semver release checklist
 │   ├── GATEWAY_SMOKE.md        # full LLM test-gateway.sh guide
 │   ├── DPA.md                  # data processing agreement
 │   ├── SUBPROCESSORS.md        # subprocessor list
-│   ├── STRIPE.md               # Stripe local dev guide
+│   ├── RAZORPAY.md             # Razorpay test and live billing
 │   └── curl-cheatsheet.md      # all API examples
 ├── docker-compose.yml          # production stack
 ├── docker-compose.dev.yml      # development stack (Postgres, Redis, Grafana)
@@ -278,8 +290,8 @@ make infra
 make email-smoke
 # UI: http://localhost:8025
 
-# Stripe staging smoke (remote API + Stripe env vars)
-make stripe-staging-smoke
+# Razorpay staging smoke (remote API + Razorpay env vars)
+make razorpay-staging-smoke
 
 # Release preflight before tagging
 TAG=v0.1.3 make release-preflight
@@ -350,9 +362,9 @@ See [`docs/VIRTUAL_KEYS.md`](docs/VIRTUAL_KEYS.md).
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/v1/billing/plans` | Available plans (public) |
-| `GET` | `/api/v1/billing/status` | Current plan + Stripe config status |
-| `POST` | `/api/v1/billing/checkout` | Stripe Checkout session (owner only) |
-| `POST` | `/api/v1/billing/portal` | Stripe customer portal (owner only) |
+| `GET` | `/api/v1/billing/status` | Current plan + Razorpay config status |
+| `POST` | `/api/v1/billing/checkout` | Razorpay subscription checkout (owner only) |
+| `POST` | `/api/v1/billing/portal` | Razorpay subscription link (owner only) |
 
 ### Auth (MFA)
 | Method | Endpoint | Description |
@@ -383,7 +395,7 @@ See [`docs/VIRTUAL_KEYS.md`](docs/VIRTUAL_KEYS.md).
 |---|---|---|
 | `GET` | `/api/v1/workspaces/current/audit-logs/export?format=csv` | Download audit log as CSV (last 30 days by default) |
 
-Stripe local setup: see [docs/STRIPE.md](docs/STRIPE.md) · Production checklist: [docs/STRIPE_PRODUCTION.md](docs/STRIPE_PRODUCTION.md)
+Razorpay setup: see [docs/RAZORPAY.md](docs/RAZORPAY.md).
 
 ### GDPR / data privacy
 | Method | Endpoint | Description |
@@ -429,8 +441,8 @@ make test-gateway-ci # Extended smoke: API key lifecycle + chat auth
 make sdk-smoke      # @smartroute/sdk build, test, pack dry-run
 make verify-prod-env # Core production env preflight
 make verify-email    # SMTP vars for invites, reset, alerts
-make verify-stripe   # Stripe billing env vars
-make stripe-staging-smoke # Remote staging API + Stripe checks
+make verify-razorpay   # Razorpay billing env vars
+make razorpay-staging-smoke # Remote staging API + Razorpay checks
 make email-smoke     # Mailhog SMTP delivery test
 make test-gateway    # Full LLM chat + cache smoke
 make release-preflight # Pre-tag SDK + env checks (TAG=v0.1.2)
@@ -463,8 +475,8 @@ Use this after local dev and test/smoke CI are green. Full runbook: [docs/DEPLOY
 |------|----------------|
 | Core env preflight | `make verify-prod-env` |
 | Transactional email | `make verify-email` — local test: `make email-smoke` (Mailhog) |
-| Stripe billing (optional) | `make verify-stripe` — [STRIPE_PRODUCTION.md](docs/STRIPE_PRODUCTION.md) |
-| Staging smoke | `make stripe-staging-smoke` — [STRIPE_STAGING.md](docs/STRIPE_STAGING.md) |
+| Razorpay billing (optional) | `make verify-razorpay` — [RAZORPAY.md](docs/RAZORPAY.md) |
+| Staging smoke | `make razorpay-staging-smoke` — [RAZORPAY.md](docs/RAZORPAY.md) |
 | Release tag | `TAG=v0.1.2 make release-preflight` — [RELEASE.md](docs/RELEASE.md) |
 | SDK npm publish | `NPM_TOKEN` + tag `v*.*.*` — [NPM_PUBLISH.md](docs/NPM_PUBLISH.md) |
 | Compliance pages | `/privacy`, `/dpa`, `/subprocessors` (E2E in `e2e/public.spec.ts`) |
@@ -475,7 +487,7 @@ Use this after local dev and test/smoke CI are green. Full runbook: [docs/DEPLOY
 
 | Workflow | Secrets required |
 |----------|------------------|
-| `staging-smoke.yml` | `STAGING_API_URL`, Stripe vars |
+| `staging-smoke.yml` | `STAGING_API_URL`, Razorpay vars |
 | `gateway-smoke.yml` | `OPENAI_API_KEY` and/or other LLM keys |
 
 ---

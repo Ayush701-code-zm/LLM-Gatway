@@ -124,7 +124,7 @@ OpenAI clients ignore these; dashboards and curl can use them:
 
 Dashboard → **Playground** (`/playground`) calls this same `/v1/chat/completions` path with a workspace API key. It supports optional image URL and tools JSON.
 
-## Parity status
+## Supported on both chat APIs
 
 | Capability | Compat `/v1` | Native `/api/v1/chat` |
 |------------|--------------|------------------------|

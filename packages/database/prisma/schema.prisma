@@ -229,7 +229,8 @@ model Workspace {
   description String?
   logoUrl     String?   @map("logo_url")
   plan              PlanTier  @default(FREE)
-  stripeCustomerId  String?   @unique @map("stripe_customer_id")
+  razorpayCustomerId      String? @unique @map("razorpay_customer_id")
+  razorpaySubscriptionId  String? @unique @map("razorpay_subscription_id")
   isActive          Boolean   @default(true) @map("is_active")
 
   // Routing configuration
